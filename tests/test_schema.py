@@ -126,5 +126,17 @@ class FormulaColumnTest(unittest.TestCase):
         self.assertEqual(row[0], "ORD-2026-001")
 
 
+class TestCityHeader(unittest.TestCase):
+    def test_cyrillic_ort_maps_to_code_name(self):
+        # У таблицях заголовок «Місто / Орт» кирилицею, код очікує «Місто / Ort».
+        self.assertEqual(canonical_header("Місто / Орт"), "Місто / Ort")
+        row, dropped = build_row(
+            ["ID Замовлення", "Місто / Орт"],
+            {"ID Замовлення": "ORD-2026-001", "Місто / Ort": "Інше"},
+        )
+        self.assertEqual(dropped, [])
+        self.assertEqual(row[1], "Інше")
+
+
 if __name__ == "__main__":
     unittest.main()
