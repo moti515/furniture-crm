@@ -153,6 +153,16 @@ function syncStructureForSpreadsheet(spreadsheet) {
       sheet.getRange('M1').setValue('Поточний статус');
       sheet.getRange(2, 13, sheet.getMaxRows() - 1, 1).clearContent();
       sheet.getRange('M2').setFormula(currentStatusFormula());
+      // Історія змін (AN) не розтягує рядки вниз: текст обрізається
+      // на межі комірки, повний запис видно у формі застосунку.
+      const historyCol = headers.indexOf('Історія змін замовлення') + 1;
+      if (historyCol > 0) {
+        sheet.getRange(1, historyCol, sheet.getMaxRows(), 1)
+          .setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP)
+          .setVerticalAlignment('top');
+        sheet.setColumnWidth(historyCol, 320);
+      }
+      sheet.setRowHeights(2, sheet.getMaxRows() - 1, 21);
     }
     Logger.log('%s / %s: структура синхронізована, рядків даних: %s',
       spreadsheet.getName(), sheetName, dataRows.length);
