@@ -49,7 +49,10 @@ const SHEET_STRUCTURES = {
 };
 
 /**
- * Формула поточного статусу для M1.
+ * Формула поточного статусу для M2 (розливається вниз по колонці M).
+ * Заголовок M1 — звичайний текст: формула в M1 через VSTACK іноді
+ * показувала #ERROR! до ручного перерахунку, тому заголовок і формула
+ * рознесені по різних комірках.
  * Етапи конвеєра: X Заміри, Z Дизайн, AB Конструктив, AD КП,
  * AF Виробництво, AH Доставка, AJ Монтаж, AL Звіт/відгук.
  * Значення статусів пише застосунок: «не розпочато», «в роботі»,
@@ -86,7 +89,7 @@ function currentStatusFormula() {
   const params = ['a', 'b'].concat(stages.map(([v]) => v)).join(',');
   const ranges = ['A2:A', 'B2:B', 'X2:X', 'Z2:Z', 'AB2:AB', 'AD2:AD',
     'AF2:AF', 'AH2:AH', 'AJ2:AJ', 'AL2:AL'].join(',');
-  return `=VSTACK("Поточний статус",MAP(${ranges},LAMBDA(${params},${expr})))`;
+  return `=MAP(${ranges},LAMBDA(${params},${expr}))`;
 }
 
 /**
@@ -146,7 +149,10 @@ function syncStructureForSpreadsheet(spreadsheet) {
     }
 
     if (sheetName === 'Orders') {
-      sheet.getRange('M1').setFormula(currentStatusFormula());
+      // M1 — текстовий заголовок, формула живе в M2 і розливається вниз.
+      sheet.getRange('M1').setValue('Поточний статус');
+      sheet.getRange(2, 13, sheet.getMaxRows() - 1, 1).clearContent();
+      sheet.getRange('M2').setFormula(currentStatusFormula());
     }
     Logger.log('%s / %s: структура синхронізована, рядків даних: %s',
       spreadsheet.getName(), sheetName, dataRows.length);

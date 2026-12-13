@@ -2,7 +2,7 @@
  * MotiaFurnitureCRM — синхронізація структури всіх баз із Master_Config.
  * Запуск вручну: syncAllDatabasesWithMaster().
  * Дані не чіпаємо по суті: syncStructureForSpreadsheet переносить значення
- * за назвами колонок і ставить формулу «Поточного статусу» в M1.
+ * за назвами колонок і ставить формулу «Поточного статусу» в M2.
  */
 
 function findSpreadsheetByName(name) {
@@ -52,6 +52,10 @@ function syncFormulas() {
   [...new Set(values.slice(1).map(r => String(r[idCol]).trim()).filter(Boolean))]
     .forEach(id => {
       const orders = SpreadsheetApp.openById(id).getSheetByName('Orders');
-      if (orders) orders.getRange('M1').setFormula(currentStatusFormula());
+      if (orders) {
+        orders.getRange('M1').setValue('Поточний статус');
+        orders.getRange(2, 13, orders.getMaxRows() - 1, 1).clearContent();
+        orders.getRange('M2').setFormula(currentStatusFormula());
+      }
     });
 }
