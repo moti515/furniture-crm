@@ -1,5 +1,6 @@
 import pandas as pd
 import streamlit as st
+from utils.order_logic import drive_folder_url, parse_id_list
 from utils.drive_service import get_drive_hierarchy
 from utils.sheets_service import (
     get_all_contacts_records,
@@ -43,7 +44,7 @@ def _is_archived_order(row: dict) -> bool:
     return False
 
 
-def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str):
+def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str, author: str = ""):
     """Інтерфейс управління замовленнями для менеджерів (аналогічно contacts_manager.py)."""
     st.subheader("📋 Актуальні замовлення")
 
@@ -54,6 +55,18 @@ def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str):
 
     raw_orders = get_orders_data(selected_sheet_id, "Orders") or []
     all_contacts_records = get_all_contacts_records(selected_sheet_id) or []
+
+    # У таблиці зберігаються ID контактів; для показу й фільтрів — імена.
+    contact_name_by_id = {
+        str(r.get("ID Контакту", "")).strip(): str(r.get("ПІБ / Назва", "")).strip()
+        for r in all_contacts_records
+    }
+
+    def customer_names(row):
+        return ", ".join(
+            contact_name_by_id.get(cid, cid)
+            for cid in parse_id_list(row.get("Замовник / Представник", ""))
+        )
 
     try:
         hierarchy, _ = get_drive_hierarchy(drive_folder_id)
@@ -80,11 +93,7 @@ def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str):
         )
     with top_f3:
         all_customers = sorted(
-            {
-                str(r.get("Замовник / Представник", "")).strip()
-                for r in raw_orders
-                if str(r.get("Замовник / Представник", "")).strip()
-            }
+            {customer_names(r) for r in raw_orders if customer_names(r)}
         )
         selected_customer = st.selectbox(
             "Фільтр за замовником",
@@ -100,7 +109,7 @@ def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str):
             continue
         if archive_mode == "Лише архів" and not is_arch:
             continue
-        if selected_customer != "Всі замовники" and str(row.get("Замовник / Представник", "")).strip() != selected_customer:
+        if selected_customer != "Всі замовники" and customer_names(row) != selected_customer:
             continue
         pre_filtered.append(row)
 
@@ -151,7 +160,22 @@ def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str):
     st.markdown("---")
 
     if filtered_orders:
-        df = pd.DataFrame(filtered_orders).astype(str)
+        display_orders = []
+        person_fields = [
+            "Замовник / Представник", "Замірник", "Дизайнер", "Конструктор",
+            "Виробник", "Монтажник", "Інші пов'язані особи",
+        ]
+        for row in filtered_orders:
+            display = dict(row)
+            for field_name in person_fields:
+                display[field_name] = ", ".join(
+                    contact_name_by_id.get(cid, cid)
+                    for cid in parse_id_list(row.get(field_name, ""))
+                )
+            # У таблиці ID папки; у списку показуємо посилання.
+            display["Папка на Диску"] = drive_folder_url(row.get("Папка на Диску", ""))
+            display_orders.append(display)
+        df = pd.DataFrame(display_orders).astype(str)
 
         st.caption(
             "💡 **Порада:** Відмітьте галочкою будь-який рядок у таблиці нижче, щоб відкрити замовлення в режимі редагування."
@@ -218,4 +242,5 @@ def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str):
                 all_orders_records=raw_orders,
                 hierarchy=hierarchy,
                 on_success=_on_edit_done,
+                author=author,
             )

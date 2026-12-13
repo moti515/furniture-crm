@@ -4,8 +4,23 @@ from utils.drive_service import (
     create_order_folder_structure,
     get_drive_hierarchy,
     sync_order_drive_folder,
+    trash_drive_folder,
+)
+from utils.order_logic import (
+    FINANCE_FIELDS,
+    KP_STATUS_OPTIONS,
+    REPORT_STATUS_OPTIONS,
+    STAGE_STATUS_OPTIONS,
+    archive_value,
+    cleared_stage_statuses,
+    drive_folder_url,
+    is_other_location,
+    order_folder_name,
+    parse_id_list,
+    valid_folder_id,
 )
 from utils.sheets_service import (
+    generate_next_order_id,
     get_all_contacts_records,
     get_orders_data,
     save_new_order,
@@ -53,6 +68,10 @@ STANDARD_FORM_FIELDS = {
     "Монтаж коментар",
     "Звіт / відгук статус",
     "Звіт / відгук коментар",
+    "Прорахунок вартості (комент)",
+    "Поточні витрати (комент)",
+    "Отримані кошти (комент)",
+    "Історія змін замовлення",
 }
 
 PICKER_MAPPING = {
@@ -88,7 +107,11 @@ def _extract_contact_name_and_id(contact_label: str) -> tuple[str, str]:
 
 
 def _find_contact_record(contact_label: str, all_contacts_records: list[dict]) -> dict:
-    name_part, id_part = _extract_contact_name_and_id(contact_label)
+    # У таблиці зберігаються ID контактів; підпис «Ім'я (ID)» теж розуміємо.
+    if str(contact_label).strip().startswith("CONT-"):
+        name_part, id_part = "", str(contact_label).strip()
+    else:
+        name_part, id_part = _extract_contact_name_and_id(contact_label)
     for rec in all_contacts_records or []:
         rec_id = str(rec.get("ID Контакту", "")).strip()
         rec_name = str(rec.get("ПІБ / Назва", "")).strip()
@@ -131,6 +154,7 @@ def _render_related_orders_section(
     sfx: str,
     current_order_id: str = "",
     all_orders_records: list[dict] | None = None,
+    all_contacts_records: list[dict] | None = None,
 ) -> list[str]:
     """Блок відображення та вибору пов'язаних замовлень з міні-менеджером."""
     st.markdown("#### 🔗 Пов'язані замовлення")
@@ -138,13 +162,22 @@ def _render_related_orders_section(
     if rel_state_key not in st.session_state:
         st.session_state[rel_state_key] = []
 
+    # У стані й у таблиці — тільки ID пов'язаних замовлень; назви для
+    # показу беремо з актуальних записів, тож перейменування не ламає зв'язок.
+    if all_orders_records is None:
+        all_orders_records = get_orders_data(selected_sheet_id, "Orders") or []
+    name_by_id = {
+        str(r.get("ID Замовлення", "")).strip(): str(r.get("Назва замовлення", "")).strip()
+        for r in all_orders_records
+    }
     selected_rel: list[str] = list(st.session_state[rel_state_key])
 
     if selected_rel:
         st.caption("Натисніть на пов'язане замовлення, щоб відкрити його в режимі редагування:")
         rel_cols = st.columns(min(len(selected_rel), 3))
-        for idx, item_label in enumerate(selected_rel):
-            oid_part = item_label.split("—")[0].strip() if "—" in item_label else item_label.strip()
+        for idx, oid_part in enumerate(selected_rel):
+            rel_name = name_by_id.get(oid_part, "")
+            item_label = f"{oid_part} — {rel_name}" if rel_name else oid_part
             with rel_cols[idx % len(rel_cols)]:
                 btn_c1, btn_c2 = st.columns([4, 1])
                 with btn_c1:
@@ -160,7 +193,7 @@ def _render_related_orders_section(
                         key=f"rm_rel_order_{sfx}_{idx}_{oid_part}",
                         help="Прибрати зі зв'язаних",
                     ):
-                        updated_list = [x for x in st.session_state[rel_state_key] if x != item_label]
+                        updated_list = [x for x in st.session_state[rel_state_key] if x != oid_part]
                         st.session_state[rel_state_key] = updated_list
                         st.rerun()
     else:
@@ -174,8 +207,6 @@ def _render_related_orders_section(
     )
 
     if add_rel_enabled:
-        if all_orders_records is None:
-            all_orders_records = get_orders_data(selected_sheet_id, "Orders") or []
 
         candidates = [
             r for r in all_orders_records
@@ -199,12 +230,19 @@ def _render_related_orders_section(
                     key=f"rel_search_{sfx}",
                 ).strip().lower()
             with f_c3:
+                contact_name_by_id = {
+                    str(r.get("ID Контакту", "")).strip(): str(r.get("ПІБ / Назва", "")).strip()
+                    for r in all_contacts_records or []
+                }
+
+                def _customer_names(row):
+                    return ", ".join(
+                        contact_name_by_id.get(cid, cid)
+                        for cid in parse_id_list(row.get("Замовник / Представник", ""))
+                    )
+
                 rel_customers = sorted(
-                    {
-                        str(r.get("Замовник / Представник", "")).strip()
-                        for r in candidates
-                        if str(r.get("Замовник / Представник", "")).strip()
-                    }
+                    {_customer_names(r) for r in candidates if _customer_names(r)}
                 )
                 rel_cust = st.selectbox(
                     "Замовник",
@@ -219,7 +257,7 @@ def _render_related_orders_section(
                     continue
                 if rel_arch_mode == "Лише архів" and not arch_flag:
                     continue
-                if rel_cust != "Всі замовники" and str(r.get("Замовник / Представник", "")).strip() != rel_cust:
+                if rel_cust != "Всі замовники" and _customer_names(r) != rel_cust:
                     continue
                 if rel_search:
                     blob = " ".join(
@@ -238,7 +276,7 @@ def _render_related_orders_section(
                     oname = str(r.get("Назва замовлення", "")).strip()
                     obj_name = str(r.get("Назва об'єкта", "")).strip()
                     label = f"{oid} — {oname}" if oname else oid
-                    is_checked = label in st.session_state[rel_state_key]
+                    is_checked = oid in st.session_state[rel_state_key]
 
                     row_c1, row_c2 = st.columns([5, 1])
                     with row_c1:
@@ -247,12 +285,12 @@ def _render_related_orders_section(
                             value=is_checked,
                             key=f"rel_chk_{sfx}_{oid}",
                         )
-                        if checked_now and label not in st.session_state[rel_state_key]:
-                            st.session_state[rel_state_key].append(label)
+                        if checked_now and oid not in st.session_state[rel_state_key]:
+                            st.session_state[rel_state_key].append(oid)
                             st.rerun()
-                        elif not checked_now and label in st.session_state[rel_state_key]:
+                        elif not checked_now and oid in st.session_state[rel_state_key]:
                             st.session_state[rel_state_key] = [
-                                x for x in st.session_state[rel_state_key] if x != label
+                                x for x in st.session_state[rel_state_key] if x != oid
                             ]
                             st.rerun()
                     with row_c2:
@@ -277,28 +315,34 @@ def _render_linked_persons_section(order_row: dict, all_contacts_records: list[d
         ("Інші", "Інші пов'язані особи"),
     ]
 
+    name_by_id = {
+        str(r.get("ID Контакту", "")).strip(): str(r.get("ПІБ / Назва", "")).strip()
+        for r in all_contacts_records or []
+    }
     linked_entries = []
     for short_role, col_name in role_fields:
-        for person_label in _parse_list(order_row.get(col_name, "")):
-            linked_entries.append((short_role, person_label))
+        for contact_id in parse_id_list(order_row.get(col_name, "")):
+            person_label = name_by_id.get(contact_id, f"⚠️ {contact_id}")
+            linked_entries.append((short_role, person_label, contact_id))
 
     if not linked_entries:
         st.info("До цього замовлення ще не прикріплено пов'язаних осіб.")
         return
 
     cols = st.columns(min(len(linked_entries), 3))
-    for idx, (short_role, person_label) in enumerate(linked_entries):
+    for idx, (short_role, person_label, contact_id) in enumerate(linked_entries):
         with cols[idx % len(cols)]:
             if st.button(
                 f"👤 {short_role}: {person_label}",
-                key=f"open_linked_contact_{sfx}_{idx}_{person_label}",
+                key=f"open_linked_contact_{sfx}_{idx}_{contact_id}",
                 width="stretch",
             ):
-                st.session_state.active_linked_contact_label = person_label
+                st.session_state.active_linked_contact_label = contact_id
                 st.rerun()
 
-    active_label = st.session_state.get("active_linked_contact_label")
-    if active_label:
+    active_id = st.session_state.get("active_linked_contact_label")
+    if active_id:
+        active_label = name_by_id.get(active_id, active_id)
         st.markdown("---")
         with st.container(border=True):
             top_c1, top_c2 = st.columns([5, 1])
@@ -309,7 +353,7 @@ def _render_linked_persons_section(order_row: dict, all_contacts_records: list[d
                     st.session_state.active_linked_contact_label = None
                     st.rerun()
 
-            contact_rec = _find_contact_record(active_label, all_contacts_records)
+            contact_rec = _find_contact_record(active_id, all_contacts_records)
             has_real_id = bool(str(contact_rec.get("ID Контакту", "")).strip())
 
             def _on_contact_done():
@@ -320,7 +364,7 @@ def _render_linked_persons_section(order_row: dict, all_contacts_records: list[d
                 selected_sheet_id=selected_sheet_id,
                 contact_data_to_edit=contact_rec if has_real_id else None,
                 default_role="",
-                key_suffix=f"linked_order_{sfx}_{active_label}",
+                key_suffix=f"linked_order_{sfx}_{active_id}",
                 on_success=_on_contact_done,
             )
 
@@ -334,6 +378,7 @@ def render_order_form(
     all_orders_records: list[dict] | None = None,
     hierarchy: dict | None = None,
     on_success=None,
+    author: str = "",
 ):
     """Єдина форма створення та редагування замовлення з параметрами режиму."""
     is_edit = order_data_to_edit is not None
@@ -364,11 +409,11 @@ def render_order_form(
                 else:
                     st.rerun()
 
-        folder_url = str(order_row.get("Папка на Диску", "")).strip()
+        folder_url = drive_folder_url(order_row.get("Папка на Диску", ""))
         if folder_url:
             st.link_button("📂 Відкрити папку замовлення на Google Диску", folder_url)
         else:
-            st.caption("📂 Посилання на папку Google Диску відсутнє.")
+            st.caption("📂 Папка на Google Диску ще не створена (ID папки відсутній).")
 
         _render_linked_persons_section(order_row, all_contacts_records, selected_sheet_id, sfx)
         st.markdown("---")
@@ -402,7 +447,14 @@ def render_order_form(
 
         st.text_input(
             "Поточний статус",
-            value=str(order_row.get("Поточний статус", "Нове замовлення")),
+            value=str(order_row.get("Поточний статус", "")).strip() or "Нове замовлення",
+            disabled=True,
+            key=f"current_status_{sfx}",
+        )
+    else:
+        st.text_input(
+            "Поточний статус",
+            value="Нове замовлення",
             disabled=True,
             key=f"current_status_{sfx}",
         )
@@ -448,6 +500,7 @@ def render_order_form(
         sfx=sfx,
         current_order_id=order_id,
         all_orders_records=all_orders_records,
+        author=author,
     )
 
     st.markdown("---")
@@ -585,8 +638,8 @@ def render_order_form(
     if chk_measuring:
         st.markdown("📐 **Етап: Заміри**")
         mc1, mc2 = st.columns(2)
-        opts_m = ["в роботі", "перевіряються", "готово"]
-        curr_sm = str(order_row.get("Заміри статус", "в роботі"))
+        opts_m = STAGE_STATUS_OPTIONS["Заміри статус"]
+        curr_sm = str(order_row.get("Заміри статус", ""))
         with mc1:
             order_payload_extras["Заміри статус"] = st.selectbox(
                 "Заміри статус", opts_m, index=opts_m.index(curr_sm) if curr_sm in opts_m else 0, key=f"s_meas_{sfx}"
@@ -599,8 +652,8 @@ def render_order_form(
     if chk_design:
         st.markdown("🎨 **Етап: Розробка дизайну**")
         dc1, dc2 = st.columns(2)
-        opts_d = ["в роботі", "перевіряються", "на погодженні", "готово"]
-        curr_sd = str(order_row.get("Дизайн статус", "в роботі"))
+        opts_d = STAGE_STATUS_OPTIONS["Дизайн статус"]
+        curr_sd = str(order_row.get("Дизайн статус", ""))
         with dc1:
             order_payload_extras["Дизайн статус"] = st.selectbox(
                 "Дизайн статус", opts_d, index=opts_d.index(curr_sd) if curr_sd in opts_d else 0, key=f"s_des_{sfx}"
@@ -613,8 +666,8 @@ def render_order_form(
     if chk_constructor:
         st.markdown("🛠 **Етап: Розробка конструктиву**")
         cc1, cc2 = st.columns(2)
-        opts_c = ["в роботі", "перевіряються", "готово"]
-        curr_sc = str(order_row.get("Конструктив статус", "в роботі"))
+        opts_c = STAGE_STATUS_OPTIONS["Конструктив статус"]
+        curr_sc = str(order_row.get("Конструктив статус", ""))
         with cc1:
             order_payload_extras["Конструктив статус"] = st.selectbox(
                 "Конструктив статус", opts_c, index=opts_c.index(curr_sc) if curr_sc in opts_c else 0, key=f"s_con_{sfx}"
@@ -627,8 +680,8 @@ def render_order_form(
     if chk_production:
         st.markdown("🏭 **Етап: Виготовлення**")
         pc1, pc2 = st.columns(2)
-        opts_p = ["в роботі", "перевіряються", "готово"]
-        curr_sp = str(order_row.get("Виробництво статус", "в роботі"))
+        opts_p = STAGE_STATUS_OPTIONS["Виробництво статус"]
+        curr_sp = str(order_row.get("Виробництво статус", ""))
         with pc1:
             order_payload_extras["Виробництво статус"] = st.selectbox(
                 "Виробництво статус", opts_p, index=opts_p.index(curr_sp) if curr_sp in opts_p else 0, key=f"s_prod_{sfx}"
@@ -641,8 +694,8 @@ def render_order_form(
     if chk_installation or chk_service:
         st.markdown("🔧 **Етап: Монтаж**")
         ic1, ic2 = st.columns(2)
-        opts_i = ["в роботі", "перевіряються", "готово"]
-        curr_si = str(order_row.get("Монтаж статус", "в роботі"))
+        opts_i = STAGE_STATUS_OPTIONS["Монтаж статус"]
+        curr_si = str(order_row.get("Монтаж статус", ""))
         with ic1:
             order_payload_extras["Монтаж статус"] = st.selectbox(
                 "Монтаж статус", opts_i, index=opts_i.index(curr_si) if curr_si in opts_i else 0, key=f"s_inst_{sfx}"
@@ -655,8 +708,8 @@ def render_order_form(
     if chk_production or chk_installation or chk_delivery_goods:
         st.markdown("🚚 **Етап: Доставка**")
         doc1, doc2 = st.columns(2)
-        opts_del = ["відвантажено", "розвантаження", "готово"]
-        curr_sdel = str(order_row.get("Доставка статус", "відвантажено"))
+        opts_del = STAGE_STATUS_OPTIONS["Доставка статус"]
+        curr_sdel = str(order_row.get("Доставка статус", ""))
         with doc1:
             order_payload_extras["Доставка статус"] = st.selectbox(
                 "Доставка статус", opts_del, index=opts_del.index(curr_sdel) if curr_sdel in opts_del else 0, key=f"s_del_{sfx}"
@@ -666,16 +719,83 @@ def render_order_form(
                 "Доставка коментар", value=str(order_row.get("Доставка коментар", "")), key=f"c_del_{sfx}"
             )
 
+    # --- КП / специфікація: завжди доступний блок після етапів конвеєра ---
+    st.markdown("---")
+    st.markdown("### 💼 КП / специфікація")
+    kp_c1, kp_c2 = st.columns(2)
+    curr_kp = str(order_row.get("КП / специфікація статус", "")).strip()
+    with kp_c1:
+        order_payload_extras["КП / специфікація статус"] = st.selectbox(
+            "КП статус",
+            KP_STATUS_OPTIONS,
+            index=KP_STATUS_OPTIONS.index(curr_kp) if curr_kp in KP_STATUS_OPTIONS else 0,
+            key=f"s_kp_{sfx}",
+        )
+    with kp_c2:
+        order_payload_extras["КП коментар"] = st.text_input(
+            "КП коментар", value=str(order_row.get("КП коментар", "")), key=f"c_kp_{sfx}"
+        )
+
+    # --- Звіт / відгук ---
+    st.markdown("### 📝 Звіт / відгук")
+    rep_c1, rep_c2 = st.columns(2)
+    curr_rep = str(order_row.get("Звіт / відгук статус", "")).strip()
+    with rep_c1:
+        order_payload_extras["Звіт / відгук статус"] = st.selectbox(
+            "Звіт/відгук статус",
+            REPORT_STATUS_OPTIONS,
+            index=REPORT_STATUS_OPTIONS.index(curr_rep) if curr_rep in REPORT_STATUS_OPTIONS else 0,
+            key=f"s_rep_{sfx}",
+        )
+    with rep_c2:
+        order_payload_extras["Звіт / відгук коментар"] = st.text_input(
+            "Звіт/відгук коментар",
+            value=str(order_row.get("Звіт / відгук коментар", "")),
+            key=f"c_rep_{sfx}",
+        )
+
+    # --- Фінанси: блок тільки за галочкою; сам вмикається, якщо заповнено ---
+    st.markdown("---")
+    finance_filled = any(str(order_row.get(f, "")).strip() for f in FINANCE_FIELDS)
+    chk_finance = st.checkbox(
+        "💰 Фінанси",
+        value=finance_filled,
+        key=f"chk_finance_{sfx}",
+        help="Показує фінансові коментарі замовлення.",
+    )
+    if chk_finance:
+        for field_name in FINANCE_FIELDS:
+            order_payload_extras[field_name] = st.text_area(
+                field_name,
+                value=str(order_row.get(field_name, "")),
+                key=f"fin_{sfx}_{field_name}",
+                height=80,
+            )
+
+    # --- Історія змін: тільки перегляд, веде застосунок при збереженні ---
     if is_edit:
+        history_text = str(order_row.get("Історія змін замовлення", "")).strip()
+        with st.expander("🕘 Історія змін замовлення", expanded=False):
+            if history_text:
+                st.text(history_text)
+            else:
+                st.caption("Записів ще немає. Історія ведеться автоматично при збереженні.")
+
+        # Невідомі колонки таблиці показуємо тільки для читання:
+        # редагування полів замовлення — тільки через форму вище.
         extra_table_fields = [k for k in order_row.keys() if k not in STANDARD_FORM_FIELDS]
         if extra_table_fields:
             st.markdown("---")
-            st.markdown("### 📋 Додаткові поля таблиці")
+            st.markdown("### 📋 Додаткові поля таблиці (тільки перегляд)")
+            st.caption("Ці колонки не входять у форму. Якщо їх треба редагувати — скажіть адміністратору.")
             extra_cols = st.columns(2)
             for idx, field_name in enumerate(extra_table_fields):
                 with extra_cols[idx % 2]:
-                    order_payload_extras[field_name] = st.text_input(
-                        field_name, value=str(order_row.get(field_name, "")), key=f"extra_{sfx}_{field_name}"
+                    st.text_input(
+                        field_name,
+                        value=str(order_row.get(field_name, "")),
+                        key=f"extra_{sfx}_{field_name}",
+                        disabled=True,
                     )
 
     st.markdown("---")
@@ -684,37 +804,63 @@ def render_order_form(
     if st.button(submit_label, type="primary", key=f"btn_submit_order_{sfx}", width="stretch"):
         if not order_name or not customer:
             st.error("❌ Будь ласка, заповніть обов'язкові поля: Замовник та Назва замовлення.")
+        elif is_other_location(selected_country, selected_city, selected_object) and not address.strip():
+            st.error(
+                "❌ Обрано «Інше» в локації: вкажіть в адресі країну, місто й об'єкт, "
+                "щоб адміністратор створив відсутні папки."
+            )
         else:
             spinner_text = "Оновлення даних замовлення..." if is_edit else "Створення папок на Google Диску та збереження даних..."
+            created_folder_id = ""
             with st.spinner(spinner_text):
                 try:
                     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                    archive_val = "Так" if chk_archive else ""
 
                     if is_edit:
                         created_at_val = str(order_row.get("Час створення", "")).strip() or now_str
                         updated_at_val = now_str
-                        folder_link = sync_order_drive_folder(
+                        save_order_id = order_id
+                        # Спочатку папка: якщо Drive недоступний, у таблицю
+                        # нічого не пишемо, щоб не розійшлися дані й папки.
+                        folder_id = sync_order_drive_folder(
                             root_folder_id=drive_folder_id,
-                            existing_folder_url=str(order_row.get("Папка на Диску", "")).strip(),
+                            existing_folder_id=str(order_row.get("Папка на Диску", "")).strip(),
                             old_country=curr_country,
                             old_city=curr_city,
                             old_object=curr_object,
-                            old_order_name=str(order_row.get("Назва замовлення", "")).strip(),
+                            old_folder_name=order_folder_name(
+                                order_id, str(order_row.get("Назва замовлення", "")).strip()
+                            ),
                             new_country=selected_country,
                             new_city=selected_city,
                             new_object=selected_object,
-                            new_order_name=order_name,
+                            new_folder_name=order_folder_name(order_id, order_name),
                         )
+                        if not valid_folder_id(order_row.get("Папка на Диску", "")):
+                            created_folder_id = folder_id
                     else:
                         created_at_val = now_str
                         updated_at_val = now_str
-                        folder_link = create_order_folder_structure(
-                            drive_folder_id, selected_country, selected_city, selected_object, order_name
+                        # ID генеруємо до папки і кладемо в її назву: однойменні
+                        # замовлення на одному об'єкті не зіллються в одну папку.
+                        save_order_id = generate_next_order_id(selected_sheet_id)
+                        if not save_order_id:
+                            raise RuntimeError(
+                                "Не вдалося згенерувати ID замовлення (помилка читання таблиці). "
+                                "Замовлення не створено."
+                            )
+                        folder_id = create_order_folder_structure(
+                            drive_folder_id,
+                            selected_country,
+                            selected_city,
+                            selected_object,
+                            order_folder_name(save_order_id, order_name),
                         )
+                        created_folder_id = folder_id
 
                     order_payload = {
-                        "Архів": archive_val,
+                        "ID Замовлення": save_order_id,
+                        "Архів": archive_value(chk_archive),
                         "Час створення": created_at_val,
                         "Час останнього редагування": updated_at_val,
                         "Замовник / Представник": customer,
@@ -725,7 +871,6 @@ def render_order_form(
                         "Назва замовлення": order_name,
                         "Суть/Зміст замовлення": order_content,
                         "Пов'язані замовлення": ", ".join(related_orders_list),
-                        "Поточний статус": "",  # Розраховується формулою масиву в таблиці
                         "Тип замовлення": ", ".join(active_types),
                         "Замірник": measurer,
                         "Дизайнер": designer,
@@ -733,26 +878,40 @@ def render_order_form(
                         "Виробник": producer,
                         "Монтажник": installer,
                         "Інші пов'язані особи": other_persons,
-                        "Папка на Диску": folder_link,
+                        # У таблиці зберігається тільки ID папки, не посилання.
+                        "Папка на Диску": folder_id,
                     }
-                    if is_edit and order_id:
-                        order_payload["ID Замовлення"] = order_id
+                    # Знята галочка типу очищає статус етапу; коментарі лишаються.
+                    order_payload.update(cleared_stage_statuses(active_types))
                     order_payload.update(order_payload_extras)
-                    order_payload["Поточний статус"] = ""
+                    # «Поточний статус» не пишемо ніколи: його рахує формула M1.
 
-                    saved_id = save_new_order(selected_sheet_id, order_payload)
+                    saved_id = save_new_order(selected_sheet_id, order_payload, author=author)
 
-                    if saved_id:
+                    if not saved_id:
+                        # Таблиця не прийняла запис: прибираємо щойно створену
+                        # папку, щоб не лишалася «сирітська» без замовлення.
+                        if created_folder_id:
+                            try:
+                                trash_drive_folder(created_folder_id)
+                            except Exception:
+                                pass
+                        st.error(
+                            "❌ Замовлення не збережено в таблицю. "
+                            "Створену папку прибрано в кошик, можна спробувати ще раз."
+                        )
+                    else:
                         if is_edit:
                             st.success(f"✅ Замовлення **{saved_id}** успішно оновлено!")
                         else:
                             st.session_state.order_success_msg = (
-                                f"✅ Замовлення **{saved_id}** успішно створено! [Відкрити папку на Диску]({folder_link})"
+                                f"✅ Замовлення **{saved_id}** успішно створено! "
+                                f"[Відкрити папку на Диску]({drive_folder_url(folder_id)})"
                             )
 
                         keys_to_clear = [
                             f"chk_archive_{sfx}", f"chk_add_related_orders_{sfx}",
-                            f"related_orders_{sfx}",
+                            f"related_orders_{sfx}", f"chk_finance_{sfx}",
                             f"order_name_{sfx}", f"order_content_{sfx}", f"address_{sfx}",
                             f"sel_country_{sfx}", f"sel_city_{sfx}", f"sel_object_{sfx}",
                             f"chk_m_{sfx}", f"chk_d_{sfx}", f"chk_c_{sfx}", f"chk_p_{sfx}",
@@ -760,6 +919,7 @@ def render_order_form(
                             f"s_meas_{sfx}", f"c_meas_{sfx}", f"s_des_{sfx}", f"c_des_{sfx}",
                             f"s_con_{sfx}", f"c_con_{sfx}", f"s_prod_{sfx}", f"c_prod_{sfx}",
                             f"s_inst_{sfx}", f"c_inst_{sfx}", f"s_del_{sfx}", f"c_del_{sfx}",
+                            f"s_kp_{sfx}", f"c_kp_{sfx}", f"s_rep_{sfx}", f"c_rep_{sfx}",
                         ]
                         for k in keys_to_clear:
                             st.session_state.pop(k, None)
@@ -773,10 +933,15 @@ def render_order_form(
                             st.rerun()
 
                 except Exception as e:
+                    if created_folder_id and not is_edit:
+                        try:
+                            trash_drive_folder(created_folder_id)
+                        except Exception:
+                            pass
                     st.error(f"❌ Помилка при збереженні замовлення: {e}")
 
 
-def render_new_order_view(selected_sheet_id, drive_folder_id):
+def render_new_order_view(selected_sheet_id, drive_folder_id, author: str = ""):
     st.subheader("➕ Створення нового замовлення")
 
     if st.session_state.get("order_success_msg"):
@@ -792,4 +957,5 @@ def render_new_order_view(selected_sheet_id, drive_folder_id):
         order_data_to_edit=None,
         key_suffix="new",
         all_orders_records=all_orders_records,
+        author=author,
     )

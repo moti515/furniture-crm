@@ -1,5 +1,6 @@
 import streamlit as st
 from utils.auth_service import authenticate_user
+from views.admin_other import collect_other_orders, render_admin_other_view
 from views.contacts_manager import render_contacts_view
 from views.manager_orders import render_manager_orders_view
 from views.new_order import render_new_order_view
@@ -68,6 +69,19 @@ else:
         st.session_state.nav_menu = "📋 Актуальні замовлення"
 
     menu_options = ["📋 Актуальні замовлення", "➕ Нове замовлення", "👥 Контакти"]
+    is_admin = profile.get("role") == "admin"
+    if is_admin:
+        menu_options.append("🗂 Адмін: «Інше»")
+        # Нагадування адміністратору при кожному вході, доки є «Інше».
+        try:
+            other_count = len(collect_other_orders(db_options))
+        except Exception:
+            other_count = 0
+        if other_count:
+            st.sidebar.warning(
+                f"🗂 Замовлень із локацією «Інше»: {other_count}. "
+                "Створіть відсутні папки на Drive."
+            )
     default_idx = 0
     if st.session_state.get("nav_menu") in menu_options:
         default_idx = menu_options.index(st.session_state["nav_menu"])
@@ -84,10 +98,13 @@ else:
 
     # --- МЕНЮ ТА РОУТИНГ ---
     if menu == "📋 Актуальні замовлення":
-        render_manager_orders_view(selected_sheet_id, drive_folder_id)
+        render_manager_orders_view(selected_sheet_id, drive_folder_id, author=f"{user_name} <{google_email}>")
 
     elif menu == "➕ Нове замовлення":
-        render_new_order_view(selected_sheet_id, drive_folder_id)
+        render_new_order_view(selected_sheet_id, drive_folder_id, author=f"{user_name} <{google_email}>")
 
     elif menu == "👥 Контакти":
         render_contacts_view(selected_sheet_id)
+
+    elif menu == "🗂 Адмін: «Інше»" and is_admin:
+        render_admin_other_view(db_options)

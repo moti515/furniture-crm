@@ -25,6 +25,19 @@ def authenticate_user(email: str) -> dict | None:
     st.error("Неможливо завантажити Master_Config або аркуш порожній.")
     return None
 
+  # Заголовки вже приведені до канонічної форми в records_from_values
+  # («Email» -> «Email користувача» тощо). Якщо колонки все одно немає —
+  # кажемо прямо, а не падаємо з KeyError.
+  required = {"Email користувача", "ID бази даних"}
+  missing = required - set(df_config.columns)
+  if missing:
+    st.error(
+        "У Master_Config немає обов'язкових колонок: "
+        + ", ".join(sorted(missing))
+        + f". Наявні колонки: {', '.join(map(str, df_config.columns))}"
+    )
+    return None
+
   # Нормалізація колонок
   df_config["Email користувача"] = (
       df_config["Email користувача"].astype(str).str.strip().str.lower()
