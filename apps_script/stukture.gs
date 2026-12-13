@@ -130,15 +130,18 @@ function syncStructureForSpreadsheet(spreadsheet) {
       sheet.getRange('M1').setValue('Поточний статус');
       sheet.getRange(2, 13, sheet.getMaxRows() - 1, 1).clearContent();
       sheet.getRange('M2').setFormula(currentStatusFormula());
-      // Історія змін (AN) не розтягує рядки вниз: текст обрізається
-      // на межі комірки, повний запис видно у формі застосунку.
-      const historyCol = headers.indexOf('Історія змін замовлення') + 1;
-      if (historyCol > 0) {
-        sheet.getRange(1, historyCol, sheet.getMaxRows(), 1)
-          .setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP)
-          .setVerticalAlignment('top');
-        sheet.setColumnWidth(historyCol, 320);
-      }
+      // Історія змін і всі колонки коментарів не розтягують рядки вниз:
+      // текст обрізається на межі комірки, повний запис видно у формі застосунку.
+      headers.forEach((header, idx) => {
+        if (header === 'Історія змін замовлення' || /комент/i.test(header)) {
+          sheet.getRange(1, idx + 1, sheet.getMaxRows(), 1)
+            .setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP)
+            .setVerticalAlignment('top');
+          if (header === 'Історія змін замовлення') {
+            sheet.setColumnWidth(idx + 1, 320);
+          }
+        }
+      });
       sheet.setRowHeights(2, sheet.getMaxRows() - 1, 21);
     }
     Logger.log('%s / %s: структура синхронізована, рядків даних: %s',
