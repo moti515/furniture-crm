@@ -15,6 +15,7 @@ from utils.schema import build_row, canonical_header, records_from_values, write
 class CanonicalHeaderTest(unittest.TestCase):
     def test_master_config_aliases(self):
         self.assertEqual(canonical_header("Email"), "Email(и)")
+        self.assertEqual(canonical_header("Email користувача"), "Email(и)")
         self.assertEqual(canonical_header("ID бази"), "ID бази даних")
         self.assertEqual(canonical_header("ID папки Drive"), "ID папки Google Drive")
 
@@ -132,6 +133,7 @@ class TestContactsHeaders(unittest.TestCase):
     def test_old_contacts_headers_map_to_canonical(self):
         # Старі таблиці Contacts до узгодження зі скриптом шаблона.
         self.assertEqual(canonical_header("Email"), "Email(и)")
+        self.assertEqual(canonical_header("Email користувача"), "Email(и)")
         self.assertEqual(canonical_header("Місто/Країна"), "Адреса / Місто")
         self.assertEqual(canonical_header("Нотатки"), "Коментар")
         self.assertEqual(canonical_header("ПІБ/Назва"), "ПІБ / Назва")
