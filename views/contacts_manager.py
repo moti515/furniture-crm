@@ -58,7 +58,11 @@ def render_role_picker(label, key_suffix, default_roles=None):
 
 
 def render_contact_picker(label, key_suffix, role_filter="", selected_sheet_id=None, all_contacts_records=None):
-    """Двоколоночний інтерактивний компонент вибору контактів для форми замовлення."""
+    """Вибір контактів для форми замовлення.
+
+    У стані й у таблиці зберігаються тільки ID контактів; у формі
+    показуємо імена з довідника. Повертає рядок ID через кому.
+    """
     formatted_label = label.replace("*", '<span style="color: red; font-weight: bold;">*</span>')
     st.markdown(f"**{formatted_label}**", unsafe_allow_html=True)
 
@@ -66,43 +70,46 @@ def render_contact_picker(label, key_suffix, role_filter="", selected_sheet_id=N
     if state_key not in st.session_state:
         st.session_state[state_key] = []
 
-    all_contacts = []
+    name_by_id = {}
+    options_by_label = {}
     for row in all_contacts_records or []:
         contact_id = str(row.get("ID Контакту", "")).strip()
         name = str(row.get("ПІБ / Назва", "")).strip()
         roles_str = str(row.get("Роль / Категорія", "")).strip()
+        if not contact_id or not name:
+            continue
+        name_by_id[contact_id] = name
+        if role_filter:
+            roles_list = [r.strip().lower() for r in roles_str.split(",")]
+            if role_filter.lower() not in roles_list:
+                continue
+        options_by_label[f"{name} ({contact_id})"] = contact_id
 
-        if name:
-            display_label = f"{name} ({contact_id})" if contact_id else name
-            if role_filter:
-                roles_list = [r.strip().lower() for r in roles_str.split(",")]
-                if role_filter.lower() in roles_list:
-                    all_contacts.append(display_label)
-            else:
-                all_contacts.append(display_label)
-    all_contacts = sorted(list(set(all_contacts)))
-
-    available_contacts = [c for c in all_contacts if c not in st.session_state[state_key]]
+    selected_ids = [cid for cid in st.session_state[state_key] if cid]
+    available_labels = sorted(
+        label for label, cid in options_by_label.items() if cid not in selected_ids
+    )
 
     col_left, col_right, col_btn = st.columns([3, 3, 1])
 
     with col_left:
         st.markdown("<small><b>Вибрані:</b></small>", unsafe_allow_html=True)
-        if not st.session_state[state_key]:
+        if not selected_ids:
             st.caption("Щойно доданих немає")
         else:
-            for idx, item in enumerate(st.session_state[state_key]):
+            for idx, contact_id in enumerate(selected_ids):
+                display = name_by_id.get(contact_id, f"⚠️ контакт {contact_id} не знайдено")
                 sub_c1, sub_c2 = st.columns([5, 1])
                 with sub_c1:
-                    st.text(item)
+                    st.text(display)
                 with sub_c2:
-                    if st.button("❌", key=f"del_{key_suffix}_{idx}_{item}", help="Видалити"):
-                        st.session_state[state_key].remove(item)
+                    if st.button("❌", key=f"del_{key_suffix}_{idx}_{contact_id}", help="Видалити"):
+                        st.session_state[state_key].remove(contact_id)
                         st.rerun()
 
     with col_right:
         st.markdown("<small><b>Додати з бази:</b></small>", unsafe_allow_html=True)
-        options = ["-- Оберіть контакт --"] + available_contacts
+        options = ["-- Оберіть контакт --"] + available_labels
         chosen = st.selectbox(
             "Додати",
             options=options,
@@ -110,8 +117,9 @@ def render_contact_picker(label, key_suffix, role_filter="", selected_sheet_id=N
             label_visibility="collapsed",
         )
         if chosen and chosen != "-- Оберіть контакт --":
-            if chosen not in st.session_state[state_key]:
-                st.session_state[state_key].append(chosen)
+            chosen_id = options_by_label[chosen]
+            if chosen_id not in st.session_state[state_key]:
+                st.session_state[state_key].append(chosen_id)
                 st.rerun()
 
     with col_btn:

@@ -2,6 +2,20 @@ from datetime import datetime
 import gspread
 import streamlit as st
 
+from utils.order_logic import append_history, history_entry
+from utils.schema import build_row, canonical_header, records_from_values, write_ranges
+
+
+def _write_order_row(worksheet, headers, row, row_idx):
+    """Пише рядок замовлення в обхід колонки M «Поточний статус».
+
+    Вона обчислюється формулою, що розливається з M1, тому один суцільний
+    запис A..AO (або append_row) її б зламав. Пишемо відрізками A..L і N..AO.
+    """
+    worksheet.batch_update(
+        [{"range": rng, "values": values} for rng, values in write_ranges(headers, row, row_idx)]
+    )
+
 
 @st.cache_resource
 def get_gspread_client():
@@ -17,7 +31,10 @@ def get_orders_data(spreadsheet_id: str, sheet_name: str = "Orders"):
     try:
         sh = client.open_by_key(spreadsheet_id)
         worksheet = sh.worksheet(sheet_name)
-        return worksheet.get_all_records()
+        # Не get_all_records(): він падає на дублях заголовків і робить
+        # весь аркуш недоступним. records_from_values приводить заголовки
+        # до канонічної форми й терпить дублі.
+        return records_from_values(worksheet.get_all_values())
     except Exception as e:
         st.warning(f"⚠️ Помилка зчитування аркуша '{sheet_name}': {e}")
         return []
@@ -30,7 +47,7 @@ def get_all_contacts_records(spreadsheet_id: str) -> list:
     try:
         sh = client.open_by_key(spreadsheet_id)
         worksheet = sh.worksheet("Contacts")
-        return worksheet.get_all_records()
+        return records_from_values(worksheet.get_all_values())
     except Exception as e:
         st.error(f"Помилка завантаження контактів: {e}")
         return []
@@ -60,11 +77,18 @@ def generate_next_order_id(spreadsheet_id: str) -> str:
         return f"{prefix}{next_num:03d}"
 
     except Exception:
-        return f"{prefix}001"
+        # Не повертаємо ORD-YYYY-001: при помилці читання це майже
+        # гарантований дубль існуючого ID. Викликач має зупинитися.
+        return ""
 
 
-def save_new_order(spreadsheet_id: str, order_data: dict) -> str:
-    """Створює нове замовлення або оновлює існуючий рядок за ID Замовлення."""
+def save_new_order(spreadsheet_id: str, order_data: dict, author: str = "") -> str:
+    """Створює нове замовлення або оновлює існуючий рядок за ID Замовлення.
+
+    Якщо ID передано, але такого рядка ще немає — це створення з наперед
+    згенерованим ID (папка Drive уже названа цим ID). Журнал змін
+    дописується тут: порівнюємо старий рядок таблиці з новими значеннями.
+    """
     client = get_gspread_client()
     try:
         sh = client.open_by_key(spreadsheet_id)
@@ -76,61 +100,94 @@ def save_new_order(spreadsheet_id: str, order_data: dict) -> str:
         existing_id = str(order_data.get("ID Замовлення", "")).strip()
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+        col_vals = worksheet.col_values(1)
+        existing_row_idx = None
         if existing_id:
-            # Режим редагування: шукаємо рядок за ID Замовлення у 1-й колонці
-            col_vals = worksheet.col_values(1)
-            row_idx = None
             for idx, val in enumerate(col_vals[1:], start=2):
                 if str(val).strip() == existing_id:
-                    row_idx = idx
+                    existing_row_idx = idx
                     break
 
-            if not row_idx:
-                st.error(f"❌ Замовлення з ID '{existing_id}' не знайдено для оновлення.")
-                return ""
+        if existing_id and existing_row_idx:
+            row_idx = existing_row_idx
 
             # Зчитуємо поточні значення рядка, щоб зберегти колонки, які не редагувалися
             current_row_vals = worksheet.row_values(row_idx)
-            merged_data = {
-                headers[i]: (current_row_vals[i] if i < len(current_row_vals) else "")
-                for i in range(len(headers))
-            }
 
-            merged_data.update(order_data)
-            merged_data["ID Замовлення"] = existing_id
-            merged_data["Поточний статус"] = ""
-            merged_data["Час останнього редагування"] = order_data.get(
+            payload = dict(order_data)
+            payload["ID Замовлення"] = existing_id
+            payload["Час останнього редагування"] = order_data.get(
                 "Час останнього редагування", now_str
             )
-
             # Не перезаписуємо Час створення, якщо воно вже є в таблиці
-            if not str(merged_data.get("Час створення", "")).strip():
-                merged_data["Час створення"] = now_str
+            created_idx = next(
+                (i for i, h in enumerate(headers) if h == "Час створення"), None
+            )
+            existing_created = (
+                current_row_vals[created_idx]
+                if created_idx is not None and created_idx < len(current_row_vals)
+                else ""
+            )
+            if not str(existing_created).strip():
+                payload["Час створення"] = now_str
+            else:
+                payload.pop("Час створення", None)
 
-            final_row = [str(merged_data.get(h, "")) for h in headers]
-            cell_range = f"A{row_idx}:{gspread.utils.rowcol_to_a1(row_idx, len(headers))}"
-            worksheet.update(cell_range, [final_row])
+            # Журнал змін: старі значення з таблиці проти нових із форми.
+            old_record = {
+                canonical_header(h): (current_row_vals[i] if i < len(current_row_vals) else "")
+                for i, h in enumerate(headers)
+            }
+            entry = history_entry(old_record, payload, author, now_str)
+            payload["Історія змін замовлення"] = append_history(
+                old_record.get("Історія змін замовлення", ""), entry
+            )
+
+            final_row, dropped = build_row(headers, payload, current_row_vals)
+            if dropped:
+                st.warning(
+                    "⚠️ В аркуші Orders немає колонок для полів: "
+                    + ", ".join(dropped)
+                    + " — ці значення не збережено."
+                )
+            _write_order_row(worksheet, headers, final_row, row_idx)
 
             get_orders_data.clear()
             return existing_id
 
-        # Режим створення нового замовлення
-        order_id = generate_next_order_id(spreadsheet_id)
+        # Режим створення нового замовлення. ID міг бути згенерований
+        # заздалегідь (для назви папки Drive) — тоді використовуємо його.
+        order_id = existing_id or generate_next_order_id(spreadsheet_id)
+        if not order_id:
+            st.error(
+                "❌ Не вдалося згенерувати ID замовлення (помилка читання "
+                "таблиці). Замовлення не створено, щоб не отримати дубль ID."
+            )
+            return ""
         created_at = order_data.get("Час створення", now_str)
 
         full_data = {
             "ID Замовлення": order_id,
-            "Поточний статус": "",
-            "Архів": "",
+            "Архів": "Ні",
             "Час створення": created_at,
             "Час останнього редагування": created_at,
         }
         full_data.update(order_data)
         full_data["ID Замовлення"] = order_id
-        full_data["Поточний статус"] = ""
+        who = str(author or "").strip() or "невідомий користувач"
+        full_data["Історія змін замовлення"] = f"{created_at} · {who} · замовлення створено"
 
-        final_row = [str(full_data.get(h, "")) for h in headers]
-        worksheet.append_row(final_row)
+        final_row, dropped = build_row(headers, full_data)
+        if dropped:
+            st.warning(
+                "⚠️ В аркуші Orders немає колонок для полів: "
+                + ", ".join(dropped)
+                + " — ці значення не збережено."
+            )
+        # Не append_row: він пише суцільний рядок через формульну колонку M.
+        # ID завжди в колонці A, тож наступний рядок — після останнього ID.
+        next_row = len(worksheet.col_values(1)) + 1
+        _write_order_row(worksheet, headers, final_row, next_row)
 
         get_orders_data.clear()
         return order_id
@@ -160,7 +217,16 @@ def save_new_contact(spreadsheet_id: str, contact_data: dict) -> bool:
                     break
 
             if row_idx:
-                final_row = [str(contact_data.get(h, "")) for h in headers]
+                # Зберігаємо колонки поза формою (Теги, Історія змін тощо),
+                # а не затираємо весь рядок порожніми значеннями.
+                current_row_vals = worksheet.row_values(row_idx)
+                final_row, dropped = build_row(headers, contact_data, current_row_vals)
+                if dropped:
+                    st.warning(
+                        "⚠️ В аркуші Contacts немає колонок для полів: "
+                        + ", ".join(dropped)
+                        + " — ці значення не збережено."
+                    )
                 cell_range = f"A{row_idx}:{gspread.utils.rowcol_to_a1(row_idx, len(headers))}"
                 worksheet.update(cell_range, [final_row])
             else:
@@ -182,7 +248,13 @@ def save_new_contact(spreadsheet_id: str, contact_data: dict) -> bool:
             full_data = {"ID Контакту": next_id}
             full_data.update(contact_data)
 
-            final_row = [str(full_data.get(h, "")) for h in headers]
+            final_row, dropped = build_row(headers, full_data)
+            if dropped:
+                st.warning(
+                    "⚠️ В аркуші Contacts немає колонок для полів: "
+                    + ", ".join(dropped)
+                    + " — ці значення не збережено."
+                )
             worksheet.append_row(final_row)
 
         get_all_contacts_records.clear()
