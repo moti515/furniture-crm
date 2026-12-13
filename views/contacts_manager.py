@@ -230,13 +230,27 @@ def render_contact_form(selected_sheet_id, default_role="", contact_data_to_edit
         if is_edit:
             st.markdown("#### 🔗 Зв'язані проєкти")
             orders_data = get_orders_data(selected_sheet_id, "Orders")
-            contact_name = contact_data_to_edit.get("ПІБ / Назва", "").strip()
-
+            # Зв'язок тільки за ID контакту: у базі зберігаються ID,
+            # імена показує застосунок. Пошук за іменем не використовується.
+            contact_id_str = str(contact_data_to_edit.get("ID Контакту", "")).strip()
+            id_fields = [
+                "Замовник / Представник", "Замірник", "Дизайнер", "Конструктор",
+                "Виробник", "Монтажник", "Інші пов'язані особи",
+            ]
             linked_orders = []
             for ord_row in orders_data:
-                row_str = " ".join([str(val) for val in ord_row.values()])
-                if contact_name and contact_name.lower() in row_str.lower():
-                    linked_orders.append(ord_row.get("ID Замовлення", "Н/Д") + " - " + ord_row.get("Назва замовлення", ""))
+                roles = [
+                    field for field in id_fields
+                    if contact_id_str and contact_id_str in [
+                        part.strip() for part in str(ord_row.get(field, "")).split(",")
+                    ]
+                ]
+                if roles:
+                    linked_orders.append(
+                        ord_row.get("ID Замовлення", "Н/Д") + " - "
+                        + ord_row.get("Назва замовлення", "")
+                        + " (" + ", ".join(roles) + ")"
+                    )
 
             if linked_orders:
                 for proj in linked_orders:

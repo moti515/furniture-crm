@@ -14,7 +14,7 @@ from utils.schema import build_row, canonical_header, records_from_values, write
 
 class CanonicalHeaderTest(unittest.TestCase):
     def test_master_config_aliases(self):
-        self.assertEqual(canonical_header("Email"), "Email користувача")
+        self.assertEqual(canonical_header("Email"), "Email(и)")
         self.assertEqual(canonical_header("ID бази"), "ID бази даних")
         self.assertEqual(canonical_header("ID папки Drive"), "ID папки Google Drive")
 
@@ -48,7 +48,7 @@ class RecordsFromValuesTest(unittest.TestCase):
             ["admin@example.com", "admin", "Test", "sheet-1", "folder-1"],
         ]
         (record,) = records_from_values(values)
-        self.assertEqual(record["Email користувача"], "admin@example.com")
+        self.assertEqual(record["Email(и)"], "admin@example.com")
         self.assertEqual(record["ID бази даних"], "sheet-1")
         self.assertEqual(record["ID папки Google Drive"], "folder-1")
         self.assertEqual(record["Ім'я / Напрямок"], "Test")
@@ -98,8 +98,10 @@ class BuildRowTest(unittest.TestCase):
             headers,
             {"ID Контакту": "CONT-001", "Нік Telegram": "@petro", "Коментар": "x"},
         )
-        self.assertEqual(sorted(dropped), ["Коментар", "Нік Telegram"])
+        # «Коментар» тепер мапиться на стару колонку «Нотатки», губиться тільки Telegram.
+        self.assertEqual(dropped, ["Нік Telegram"])
         self.assertEqual(row[0], "CONT-001")
+        self.assertEqual(row[3], "x")
 
 
 class FormulaColumnTest(unittest.TestCase):
@@ -124,6 +126,21 @@ class FormulaColumnTest(unittest.TestCase):
         )
         self.assertEqual(dropped, [])
         self.assertEqual(row[0], "ORD-2026-001")
+
+
+class TestContactsHeaders(unittest.TestCase):
+    def test_old_contacts_headers_map_to_canonical(self):
+        # Старі таблиці Contacts до узгодження зі скриптом шаблона.
+        self.assertEqual(canonical_header("Email"), "Email(и)")
+        self.assertEqual(canonical_header("Місто/Країна"), "Адреса / Місто")
+        self.assertEqual(canonical_header("Нотатки"), "Коментар")
+        self.assertEqual(canonical_header("ПІБ/Назва"), "ПІБ / Назва")
+        row, dropped = build_row(
+            ["ID Контакту", "Email", "Місто/Країна", "Нотатки"],
+            {"Email(и)": "a@b.c", "Адреса / Місто": "Берлін", "Коментар": "тест"},
+        )
+        self.assertEqual(dropped, [])
+        self.assertEqual(row, ["", "a@b.c", "Берлін", "тест"])
 
 
 if __name__ == "__main__":

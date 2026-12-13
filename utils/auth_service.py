@@ -26,9 +26,9 @@ def authenticate_user(email: str) -> dict | None:
     return None
 
   # Заголовки вже приведені до канонічної форми в records_from_values
-  # («Email» -> «Email користувача» тощо). Якщо колонки все одно немає —
+  # («Email» -> «Email(и)» тощо). Якщо колонки все одно немає —
   # кажемо прямо, а не падаємо з KeyError.
-  required = {"Email користувача", "ID бази даних"}
+  required = {"Email(и)", "ID бази даних"}
   missing = required - set(df_config.columns)
   if missing:
     st.error(
@@ -39,13 +39,13 @@ def authenticate_user(email: str) -> dict | None:
     return None
 
   # Нормалізація колонок
-  df_config["Email користувача"] = (
-      df_config["Email користувача"].astype(str).str.strip().str.lower()
+  df_config["Email(и)"] = (
+      df_config["Email(и)"].astype(str).str.strip().str.lower()
   )
   clean_email = email.strip().lower()
 
   # 1. Спочатку шукаємо самого користувача в повному конфізі
-  user_rows = df_config[df_config["Email користувача"] == clean_email]
+  user_rows = df_config[df_config["Email(и)"] == clean_email]
 
   if user_rows.empty:
     return None
@@ -73,7 +73,7 @@ def authenticate_user(email: str) -> dict | None:
         }
   else:
     # Звичайний користувач бачить тільки свої рядки, де заповнений ID бази
-    user_valid_rows = valid_df[valid_df["Email користувача"] == clean_email]
+    user_valid_rows = valid_df[valid_df["Email(и)"] == clean_email]
     for _, row in user_valid_rows.iterrows():
       db_name = str(row.get("Ім'я / Напрямок", "Без назви")).strip()
       sheet_id = str(row.get("ID бази даних", "")).strip()
