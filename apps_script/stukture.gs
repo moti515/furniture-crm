@@ -63,33 +63,9 @@ const SHEET_STRUCTURES = {
  * «🏁 Завершено»; жодного статусу -> «🆕 Нове замовлення».
  */
 function currentStatusFormula() {
-  const stages = [
-    ['x', 'Заміри'], ['z', 'Дизайн'], ['ab', 'Конструктив'],
-    ['ad', 'КП/специфікація'], ['af', 'Виробництво'], ['ah', 'Доставка'],
-    ['aj', 'Монтаж'], ['al', 'Звіт/відгук']
-  ];
-  const done = v => `(${v}="готово"||${v}="погоджено")`;
-  let expr = '"🆕 Нове замовлення"';
-  // Усі наявні статуси завершені.
-  const anyStatus = stages.map(([v]) => `${v}<>""`).join('||');
-  const allDone = stages.map(([v]) => `(${v}=""||${done(v)})`).join('&&');
-  expr = `IF((${anyStatus})&&${allDone},"🏁 Завершено",${expr})`;
-  // Перший «не розпочато» (від останнього до першого, щоб перший виграв).
-  for (let i = stages.length - 1; i >= 0; i--) {
-    const [v, name] = stages[i];
-    expr = `IF(${v}="не розпочато","${name}: не розпочато",${expr})`;
-  }
-  // Перший етап, що вже йде.
-  for (let i = stages.length - 1; i >= 0; i--) {
-    const [v, name] = stages[i];
-    expr = `IF(AND(${v}<>"",${v}<>"не розпочато",NOT${done(v)}),"${name}: "&${v},${expr})`;
-  }
-  expr = `IF(b="Так","📦 В архіві",${expr})`;
-  expr = `IF(a="","",${expr})`;
-  const params = ['a', 'b'].concat(stages.map(([v]) => v)).join(',');
-  const ranges = ['A2:A', 'B2:B', 'X2:X', 'Z2:Z', 'AB2:AB', 'AD2:AD',
-    'AF2:AF', 'AH2:AH', 'AJ2:AJ', 'AL2:AL'].join(',');
-  return `=MAP(${ranges},LAMBDA(${params},${expr}))`;
+  // Формула користувача дослівно, роздільники — крапки з комою (локаль таблиць).
+  // Записується через setFormulaLocal, інакше Sheets показує #ERROR!.
+  return '=MAP(A2:A;LAMBDA(oid_cell;LET(oid;TRIM(TO_TEXT(oid_cell));IF(oid="";"";LET(r_idx;ROW(oid_cell);arch_val;LOWER(TRIM(TO_TEXT(INDEX(B:B;r_idx))));is_arch;OR(arch_val="так";arch_val="true");IF(is_arch;"Архівне замовлення";LET(labels;HSTACK("Заміри";"Дизайн";"Конструктив";"КП / специфікація";"Виробництво";"Доставка";"Монтаж";"Звіт / відгук");vals;HSTACK(TO_TEXT(INDEX(X:X;r_idx));TO_TEXT(INDEX(Z:Z;r_idx));TO_TEXT(INDEX(AB:AB;r_idx));TO_TEXT(INDEX(AD:AD;r_idx));TO_TEXT(INDEX(AF:AF;r_idx));TO_TEXT(INDEX(AH:AH;r_idx));TO_TEXT(INDEX(AJ:AJ;r_idx));TO_TEXT(INDEX(AL:AL;r_idx)));active_idx;IFERROR(FILTER(SEQUENCE(1;8);LEN(TRIM(vals))>0));n;IF(ISBLANK(active_idx);0;COLUMNS(active_idx));IF(n=0;"Нове замовлення";LET(act_labels;INDEX(labels;1;active_idx);act_vals;INDEX(vals;1;active_idx);open_idx;IFERROR(FILTER(SEQUENCE(1;n);LOWER(TRIM(act_vals))<>"готово"));m_open;IF(ISBLANK(open_idx);0;COLUMNS(open_idx));IF(m_open=0;IF(n=1;INDEX(act_labels;1;1)&" — "&INDEX(act_vals;1;1);INDEX(act_labels;1;n-1)&" — "&INDEX(act_vals;1;n-1)&", "&INDEX(act_labels;1;n)&" — "&INDEX(act_vals;1;n));IF(m_open>=2;INDEX(act_labels;1;INDEX(open_idx;1;1))&" — "&INDEX(act_vals;1;INDEX(open_idx;1;1))&", "&INDEX(act_labels;1;INDEX(open_idx;1;2))&" — "&INDEX(act_vals;1;INDEX(open_idx;1;2));LET(first_open;INDEX(open_idx;1;1);IF(first_open>1;INDEX(act_labels;1;first_open-1)&" — "&INDEX(act_vals;1;first_open-1)&", "&INDEX(act_labels;1;first_open)&" — "&INDEX(act_vals;1;first_open);IF(n>=2;INDEX(act_labels;1;1)&" — "&INDEX(act_vals;1;1)&", "&INDEX(act_labels;1;2)&" — "&INDEX(act_vals;1;2);INDEX(act_labels;1;1)&" — "&INDEX(act_vals;1;1))))))))))))))';
 }
 
 /**
@@ -152,7 +128,7 @@ function syncStructureForSpreadsheet(spreadsheet) {
       // M1 — текстовий заголовок, формула живе в M2 і розливається вниз.
       sheet.getRange('M1').setValue('Поточний статус');
       sheet.getRange(2, 13, sheet.getMaxRows() - 1, 1).clearContent();
-      sheet.getRange('M2').setFormula(currentStatusFormula());
+      sheet.getRange('M2').setFormulaLocal(currentStatusFormula());
       // Історія змін (AN) не розтягує рядки вниз: текст обрізається
       // на межі комірки, повний запис видно у формі застосунку.
       const historyCol = headers.indexOf('Історія змін замовлення') + 1;

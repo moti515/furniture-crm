@@ -55,7 +55,7 @@ function syncFormulas() {
       if (orders) {
         orders.getRange('M1').setValue('Поточний статус');
         orders.getRange(2, 13, orders.getMaxRows() - 1, 1).clearContent();
-        orders.getRange('M2').setFormula(currentStatusFormula());
+        orders.getRange('M2').setFormulaLocal(currentStatusFormula());
       }
     });
 }
