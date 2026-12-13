@@ -725,10 +725,14 @@ def render_order_form(
     kp_c1, kp_c2 = st.columns(2)
     curr_kp = str(order_row.get("КП / специфікація статус", "")).strip()
     with kp_c1:
+        # Порожній статус = КП ще не стосується замовлення; інакше формула
+        # поточного статусу покаже «КП: не розпочато» замість «Нове замовлення».
+        kp_options = [""] + KP_STATUS_OPTIONS
         order_payload_extras["КП / специфікація статус"] = st.selectbox(
             "КП статус",
-            KP_STATUS_OPTIONS,
-            index=KP_STATUS_OPTIONS.index(curr_kp) if curr_kp in KP_STATUS_OPTIONS else 0,
+            kp_options,
+            index=kp_options.index(curr_kp) if curr_kp in kp_options else 0,
+            format_func=lambda v: v or "—",
             key=f"s_kp_{sfx}",
         )
     with kp_c2:
@@ -741,10 +745,12 @@ def render_order_form(
     rep_c1, rep_c2 = st.columns(2)
     curr_rep = str(order_row.get("Звіт / відгук статус", "")).strip()
     with rep_c1:
+        rep_options = [""] + REPORT_STATUS_OPTIONS
         order_payload_extras["Звіт / відгук статус"] = st.selectbox(
             "Звіт/відгук статус",
-            REPORT_STATUS_OPTIONS,
-            index=REPORT_STATUS_OPTIONS.index(curr_rep) if curr_rep in REPORT_STATUS_OPTIONS else 0,
+            rep_options,
+            index=rep_options.index(curr_rep) if curr_rep in rep_options else 0,
+            format_func=lambda v: v or "—",
             key=f"s_rep_{sfx}",
         )
     with rep_c2:
