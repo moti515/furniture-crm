@@ -146,3 +146,63 @@ def append_history(existing: str, entry: str) -> str:
     if not entry:
         return existing
     return f"{existing}\n{entry}" if existing else entry
+
+
+# --- Дашборд «Актуальні замовлення»: прогресивне сортування і тон рядка ---
+# «Поточний статус» з формули таблиці: «Нове замовлення», «Архівне замовлення»
+# або до двох етапів виду «Етап — статус, Етап — статус».
+PIPELINE_ORDER = [
+    "Заміри", "Дизайн", "Конструктив", "КП / специфікація",
+    "Виробництво", "Доставка", "Монтаж", "Звіт / відгук",
+]
+
+STATUS_PROGRESS = [
+    "не розпочато", "в роботі", "перевіряються", "перевіряється",
+    "на погодженні", "виставлено", "відвантажено", "розвантаження",
+    "не погоджено", "погоджено", "готово",
+]
+
+# Пастельний фон рядка за першим (найранішим) етапом поточного статусу.
+STATUS_ROW_COLORS = {
+    "Нове замовлення": "#D9EDE8",
+    "Заміри": "#E1EDF7",
+    "Дизайн": "#F0E4F5",
+    "Конструктив": "#FBEEDB",
+    "КП / специфікація": "#FBF3D5",
+    "Виробництво": "#F9E1E8",
+    "Доставка": "#E2F0E4",
+    "Монтаж": "#DFF2F4",
+    "Звіт / відгук": "#EAF3DC",
+    "Архівне замовлення": "#ECECEC",
+}
+
+
+def _first_stage_part(current_status: str) -> tuple:
+    """(етап, статус) першого сегмента поточного статусу."""
+    text = str(current_status or "").strip()
+    first = text.split(",")[0].strip()
+    if " — " in first:
+        stage, status = first.split(" — ", 1)
+        return stage.strip(), status.strip()
+    return first, ""
+
+
+def status_sort_key(current_status: str) -> tuple:
+    """Нові зверху, далі за конвеєром етапів, архівні в самому низу."""
+    text = str(current_status or "").strip()
+    if text == "Нове замовлення" or not text:
+        return (0, 0, 0)
+    if text == "Архівне замовлення":
+        return (2, 0, 0)
+    stage, status = _first_stage_part(text)
+    stage_idx = PIPELINE_ORDER.index(stage) if stage in PIPELINE_ORDER else len(PIPELINE_ORDER)
+    status_idx = STATUS_PROGRESS.index(status) if status in STATUS_PROGRESS else len(STATUS_PROGRESS)
+    return (1, stage_idx, status_idx)
+
+
+def status_row_color(current_status: str) -> str:
+    text = str(current_status or "").strip()
+    if text in STATUS_ROW_COLORS:
+        return STATUS_ROW_COLORS[text]
+    stage, _ = _first_stage_part(text)
+    return STATUS_ROW_COLORS.get(stage, "#FFFFFF")

@@ -9,6 +9,8 @@ from utils.order_logic import (
     is_other_location,
     order_folder_name,
     parse_id_list,
+    status_row_color,
+    status_sort_key,
     valid_folder_id,
 )
 
@@ -62,6 +64,36 @@ class TestOrderLogic(unittest.TestCase):
         self.assertEqual(history_entry({"Архів": "Ні"}, {"Архів": "Ні"}, "Alex", "t"), "")
         self.assertEqual(append_history("old", ""), "old")
         self.assertEqual(append_history("old", "new"), "old\nnew")
+
+
+    def test_status_progressive_sort(self):
+        statuses = [
+            "Архівне замовлення",
+            "Монтаж — в роботі",
+            "Нове замовлення",
+            "Заміри — готово",
+            "КП / специфікація — виставлено, Доставка — не розпочато",
+            "Заміри — не розпочато",
+        ]
+        self.assertEqual(
+            sorted(statuses, key=status_sort_key),
+            [
+                "Нове замовлення",
+                "Заміри — не розпочато",
+                "Заміри — готово",
+                "КП / специфікація — виставлено, Доставка — не розпочато",
+                "Монтаж — в роботі",
+                "Архівне замовлення",
+            ],
+        )
+
+    def test_status_row_color(self):
+        self.assertNotEqual(status_row_color("Нове замовлення"), "#FFFFFF")
+        self.assertEqual(
+            status_row_color("Дизайн — в роботі, КП / специфікація — не розпочато"),
+            status_row_color("Дизайн — готово"),
+        )
+        self.assertEqual(status_row_color("щось невідоме"), "#FFFFFF")
 
 
 if __name__ == "__main__":

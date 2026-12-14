@@ -1,6 +1,11 @@
 import pandas as pd
 import streamlit as st
-from utils.order_logic import drive_folder_url, parse_id_list
+from utils.order_logic import (
+    drive_folder_url,
+    parse_id_list,
+    status_row_color,
+    status_sort_key,
+)
 from utils.drive_service import get_drive_hierarchy
 from utils.sheets_service import (
     get_all_contacts_records,
@@ -159,6 +164,10 @@ def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str, aut
 
     st.markdown("---")
 
+    # Прогресивне сортування дашборда: нові зверху, далі за етапами
+    # конвеєра, архівні в самому низу.
+    filtered_orders.sort(key=lambda r: status_sort_key(r.get("Поточний статус", "")))
+
     if filtered_orders:
         # Список навмисно короткий: назва, місто, поточний статус.
         # Решта інформації — у формі редагування замовлення.
@@ -178,8 +187,15 @@ def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str, aut
 
         table_key = f"manager_orders_table_{st.session_state.orders_table_nonce}"
 
+        styled = df.style.apply(
+            lambda row: [
+                f"background-color: {status_row_color(row['Поточний статус'])}"
+            ] * len(row),
+            axis=1,
+        )
+
         event = st.dataframe(
-            df,
+            styled,
             width="stretch",
             hide_index=True,
             on_select="rerun",
