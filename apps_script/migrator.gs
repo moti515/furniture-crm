@@ -21,11 +21,11 @@ function syncAllDatabasesWithMaster() {
   const sheet = master.getSheets()[0];
   const values = sheet.getDataRange().getValues();
   const headers = values[0].map(h => String(h).trim());
-  // Фактичний заголовок у Master_Config — «ID бази»
-  // (раніше скрипт шукав «ID бази даних» і синхронізація падала).
-  const idCol = headers.indexOf('ID бази');
+  // Заголовок у Master_Config — «ID бази даних» (старіший варіант «ID бази»).
+  let idCol = headers.indexOf('ID бази даних');
+  if (idCol === -1) idCol = headers.indexOf('ID бази');
   if (idCol === -1) {
-    throw new Error('У Master_Config немає колонки «ID бази». Заголовки: ' + headers.join(', '));
+    throw new Error('У Master_Config немає колонки «ID бази даних». Заголовки: ' + headers.join(', '));
   }
 
   const ids = [...new Set(
@@ -46,8 +46,9 @@ function syncFormulas() {
   const master = findSpreadsheetByName('Master_Config');
   const values = master.getSheets()[0].getDataRange().getValues();
   const headers = values[0].map(h => String(h).trim());
-  const idCol = headers.indexOf('ID бази');
-  if (idCol === -1) throw new Error('У Master_Config немає колонки «ID бази»');
+  let idCol = headers.indexOf('ID бази даних');
+  if (idCol === -1) idCol = headers.indexOf('ID бази');
+  if (idCol === -1) throw new Error('У Master_Config немає колонки «ID бази даних»');
 
   [...new Set(values.slice(1).map(r => String(r[idCol]).trim()).filter(Boolean))]
     .forEach(id => {
