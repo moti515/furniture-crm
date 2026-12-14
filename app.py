@@ -18,8 +18,10 @@ st.markdown(
     section[data-testid="stSidebar"] { background: #123B36; }
     section[data-testid="stSidebar"] * { color: #EAF3F0 !important; }
     /* Поле селекта лишається білим, тому текст у ньому темний. */
-    section[data-testid="stSidebar"] div[data-testid="stSelectbox"] div[data-baseweb="select"] * {
+    section[data-testid="stSidebar"] div[data-testid="stSelectbox"] div[data-baseweb="select"] *,
+    section[data-testid="stSidebar"] div[data-testid="stSelectbox"] input {
         color: #123B36 !important;
+        -webkit-text-fill-color: #123B36 !important;
     }
     section[data-testid="stSidebar"] div[data-testid="stSelectbox"] svg {
         fill: #123B36 !important;
