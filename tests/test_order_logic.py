@@ -94,6 +94,8 @@ class TestOrderLogic(unittest.TestCase):
             status_row_color("Дизайн — готово"),
         )
         self.assertEqual(status_row_color("щось невідоме"), "#FFFFFF")
+        self.assertEqual(status_sort_key("Архів"), status_sort_key("Архівне замовлення"))
+        self.assertNotEqual(status_row_color("Архів"), "#FFFFFF")
 
 
 if __name__ == "__main__":

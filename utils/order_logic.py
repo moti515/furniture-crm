@@ -174,6 +174,8 @@ STATUS_ROW_COLORS = {
     "Монтаж": "#DFF2F4",
     "Звіт / відгук": "#EAF3DC",
     "Архівне замовлення": "#ECECEC",
+    "Архів": "#ECECEC",
+    "КП/інформація": "#FBF3D5",
 }
 
 
@@ -192,9 +194,11 @@ def status_sort_key(current_status: str) -> tuple:
     text = str(current_status or "").strip()
     if text == "Нове замовлення" or not text:
         return (0, 0, 0)
-    if text == "Архівне замовлення":
+    if text in ("Архівне замовлення", "Архів"):
         return (2, 0, 0)
     stage, status = _first_stage_part(text)
+    if stage == "КП/інформація":
+        stage = "КП / специфікація"
     stage_idx = PIPELINE_ORDER.index(stage) if stage in PIPELINE_ORDER else len(PIPELINE_ORDER)
     status_idx = STATUS_PROGRESS.index(status) if status in STATUS_PROGRESS else len(STATUS_PROGRESS)
     return (1, stage_idx, status_idx)
