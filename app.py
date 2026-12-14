@@ -20,6 +20,21 @@ st.markdown(
     section[data-testid="stSidebar"] .stSelectbox div[data-baseweb="select"] > div {
         background: #1B4A43; border-color: #2E6B61;
     }
+    section[data-testid="stSidebar"] code {
+        background: #1B4A43 !important; color: #BFE3DA !important;
+    }
+    section[data-testid="stSidebar"] .stButton > button {
+        background: #1B4A43; color: #EAF3F0; border-color: #2E6B61;
+    }
+    section[data-testid="stSidebar"] .stButton > button:hover {
+        background: #256257; color: #FFFFFF;
+    }
+    section[data-testid="stSidebar"] div[data-testid="stAlert"] {
+        background: #FFF3D6;
+    }
+    section[data-testid="stSidebar"] div[data-testid="stAlert"] * {
+        color: #6B4E00 !important;
+    }
     h1 { color: #123B36; letter-spacing: .2px; }
     h2, h3 { color: #17544C; }
     div[data-testid="stExpander"] {
