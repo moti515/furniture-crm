@@ -9,6 +9,44 @@ st.set_page_config(
     page_title="Motia Furniture CRM", page_icon="🪑", layout="wide"
 )
 
+
+# --- Візуальна тема: спокійні теплі тони, бірюзовий акцент бренду ---
+st.markdown(
+    """
+    <style>
+    .stApp { background: #F7F5F0; }
+    section[data-testid="stSidebar"] { background: #123B36; }
+    section[data-testid="stSidebar"] * { color: #EAF3F0 !important; }
+    section[data-testid="stSidebar"] .stSelectbox div[data-baseweb="select"] > div {
+        background: #1B4A43; border-color: #2E6B61;
+    }
+    h1 { color: #123B36; letter-spacing: .2px; }
+    h2, h3 { color: #17544C; }
+    div[data-testid="stExpander"] {
+        background: #FFFFFF; border: 1px solid #DCE5DF; border-radius: 12px;
+    }
+    div[data-testid="stDataFrame"] {
+        background: #FFFFFF; border: 1px solid #DCE5DF; border-radius: 12px;
+        overflow: hidden;
+    }
+    .stButton > button {
+        border-radius: 10px; border: 1px solid #0F766E;
+        background: #FFFFFF; color: #0F766E; font-weight: 600;
+    }
+    .stButton > button:hover { background: #E6F2EF; border-color: #0B5A53; color: #0B5A53; }
+    .stButton > button[kind="primary"] { background: #0F766E; color: #FFFFFF; }
+    .stButton > button[kind="primary"]:hover { background: #0B5A53; color: #FFFFFF; }
+    div[data-baseweb="input"] > div, div[data-baseweb="select"] > div,
+    div[data-baseweb="textarea"] > div {
+        border-radius: 10px; background: #FFFFFF;
+    }
+    div[data-testid="stAlert"] { border-radius: 12px; }
+    hr { border-color: #DCE5DF; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 st.title("🪑 Система управління замовленнями")
 
 # 1. Перевірка нативної авторизації Streamlit

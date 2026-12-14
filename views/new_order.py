@@ -30,6 +30,21 @@ from views.contacts_manager import (
     render_contact_picker,
 )
 
+def _status_selectbox(label, options, current, key):
+    """Статус етапу: порожній за замовчуванням, значення тільки за явним вибором.
+
+    Інакше нове замовлення одразу отримує «не розпочато» по етапах і
+    формула показує їх замість «Нове замовлення»."""
+    opts = [""] + list(options)
+    curr = str(current or "").strip()
+    return st.selectbox(
+        label, opts,
+        index=opts.index(curr) if curr in opts else 0,
+        format_func=lambda v: v or "—",
+        key=key,
+    )
+
+
 STANDARD_FORM_FIELDS = {
     "ID Замовлення",
     "Архів",
@@ -641,9 +656,7 @@ def render_order_form(
         opts_m = STAGE_STATUS_OPTIONS["Заміри статус"]
         curr_sm = str(order_row.get("Заміри статус", ""))
         with mc1:
-            order_payload_extras["Заміри статус"] = st.selectbox(
-                "Заміри статус", opts_m, index=opts_m.index(curr_sm) if curr_sm in opts_m else 0, key=f"s_meas_{sfx}"
-            )
+            order_payload_extras["Заміри статус"] = _status_selectbox("Заміри статус", opts_m, curr_sm, key=f"s_meas_{sfx}")
         with mc2:
             order_payload_extras["Заміри коментар"] = st.text_input(
                 "Заміри коментар", value=str(order_row.get("Заміри коментар", "")), key=f"c_meas_{sfx}"
@@ -655,9 +668,7 @@ def render_order_form(
         opts_d = STAGE_STATUS_OPTIONS["Дизайн статус"]
         curr_sd = str(order_row.get("Дизайн статус", ""))
         with dc1:
-            order_payload_extras["Дизайн статус"] = st.selectbox(
-                "Дизайн статус", opts_d, index=opts_d.index(curr_sd) if curr_sd in opts_d else 0, key=f"s_des_{sfx}"
-            )
+            order_payload_extras["Дизайн статус"] = _status_selectbox("Дизайн статус", opts_d, curr_sd, key=f"s_des_{sfx}")
         with dc2:
             order_payload_extras["Дизайн коментар"] = st.text_input(
                 "Дизайн коментар", value=str(order_row.get("Дизайн коментар", "")), key=f"c_des_{sfx}"
@@ -669,9 +680,7 @@ def render_order_form(
         opts_c = STAGE_STATUS_OPTIONS["Конструктив статус"]
         curr_sc = str(order_row.get("Конструктив статус", ""))
         with cc1:
-            order_payload_extras["Конструктив статус"] = st.selectbox(
-                "Конструктив статус", opts_c, index=opts_c.index(curr_sc) if curr_sc in opts_c else 0, key=f"s_con_{sfx}"
-            )
+            order_payload_extras["Конструктив статус"] = _status_selectbox("Конструктив статус", opts_c, curr_sc, key=f"s_con_{sfx}")
         with cc2:
             order_payload_extras["Конструктив коментар"] = st.text_input(
                 "Конструктив коментар", value=str(order_row.get("Конструктив коментар", "")), key=f"c_con_{sfx}"
@@ -683,9 +692,7 @@ def render_order_form(
         opts_p = STAGE_STATUS_OPTIONS["Виробництво статус"]
         curr_sp = str(order_row.get("Виробництво статус", ""))
         with pc1:
-            order_payload_extras["Виробництво статус"] = st.selectbox(
-                "Виробництво статус", opts_p, index=opts_p.index(curr_sp) if curr_sp in opts_p else 0, key=f"s_prod_{sfx}"
-            )
+            order_payload_extras["Виробництво статус"] = _status_selectbox("Виробництво статус", opts_p, curr_sp, key=f"s_prod_{sfx}")
         with pc2:
             order_payload_extras["Виробництво коментар"] = st.text_input(
                 "Виробництво коментар", value=str(order_row.get("Виробництво коментар", "")), key=f"c_prod_{sfx}"
@@ -697,9 +704,7 @@ def render_order_form(
         opts_i = STAGE_STATUS_OPTIONS["Монтаж статус"]
         curr_si = str(order_row.get("Монтаж статус", ""))
         with ic1:
-            order_payload_extras["Монтаж статус"] = st.selectbox(
-                "Монтаж статус", opts_i, index=opts_i.index(curr_si) if curr_si in opts_i else 0, key=f"s_inst_{sfx}"
-            )
+            order_payload_extras["Монтаж статус"] = _status_selectbox("Монтаж статус", opts_i, curr_si, key=f"s_inst_{sfx}")
         with ic2:
             order_payload_extras["Монтаж коментар"] = st.text_input(
                 "Монтаж коментар", value=str(order_row.get("Монтаж коментар", "")), key=f"c_inst_{sfx}"
@@ -711,9 +716,7 @@ def render_order_form(
         opts_del = STAGE_STATUS_OPTIONS["Доставка статус"]
         curr_sdel = str(order_row.get("Доставка статус", ""))
         with doc1:
-            order_payload_extras["Доставка статус"] = st.selectbox(
-                "Доставка статус", opts_del, index=opts_del.index(curr_sdel) if curr_sdel in opts_del else 0, key=f"s_del_{sfx}"
-            )
+            order_payload_extras["Доставка статус"] = _status_selectbox("Доставка статус", opts_del, curr_sdel, key=f"s_del_{sfx}")
         with doc2:
             order_payload_extras["Доставка коментар"] = st.text_input(
                 "Доставка коментар", value=str(order_row.get("Доставка коментар", "")), key=f"c_del_{sfx}"
@@ -727,13 +730,8 @@ def render_order_form(
     with kp_c1:
         # Порожній статус = КП ще не стосується замовлення; інакше формула
         # поточного статусу покаже «КП: не розпочато» замість «Нове замовлення».
-        kp_options = [""] + KP_STATUS_OPTIONS
-        order_payload_extras["КП / специфікація статус"] = st.selectbox(
-            "КП статус",
-            kp_options,
-            index=kp_options.index(curr_kp) if curr_kp in kp_options else 0,
-            format_func=lambda v: v or "—",
-            key=f"s_kp_{sfx}",
+        order_payload_extras["КП / специфікація статус"] = _status_selectbox(
+            "КП статус", KP_STATUS_OPTIONS, curr_kp, key=f"s_kp_{sfx}"
         )
     with kp_c2:
         order_payload_extras["КП коментар"] = st.text_input(
@@ -745,13 +743,8 @@ def render_order_form(
     rep_c1, rep_c2 = st.columns(2)
     curr_rep = str(order_row.get("Звіт / відгук статус", "")).strip()
     with rep_c1:
-        rep_options = [""] + REPORT_STATUS_OPTIONS
-        order_payload_extras["Звіт / відгук статус"] = st.selectbox(
-            "Звіт/відгук статус",
-            rep_options,
-            index=rep_options.index(curr_rep) if curr_rep in rep_options else 0,
-            format_func=lambda v: v or "—",
-            key=f"s_rep_{sfx}",
+        order_payload_extras["Звіт / відгук статус"] = _status_selectbox(
+            "Звіт/відгук статус", REPORT_STATUS_OPTIONS, curr_rep, key=f"s_rep_{sfx}"
         )
     with rep_c2:
         order_payload_extras["Звіт / відгук коментар"] = st.text_input(

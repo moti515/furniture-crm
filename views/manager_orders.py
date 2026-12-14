@@ -160,35 +160,23 @@ def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str, aut
     st.markdown("---")
 
     if filtered_orders:
-        display_orders = []
-        person_fields = [
-            "Замовник / Представник", "Замірник", "Дизайнер", "Конструктор",
-            "Виробник", "Монтажник", "Інші пов'язані особи",
-        ]
-        for row in filtered_orders:
-            display = dict(row)
-            for field_name in person_fields:
-                display[field_name] = ", ".join(
-                    contact_name_by_id.get(cid, cid)
-                    for cid in parse_id_list(row.get(field_name, ""))
-                )
-            # У таблиці ID папки; у списку показуємо посилання.
-            display["Папка на Диску"] = drive_folder_url(row.get("Папка на Диску", ""))
-            display_orders.append(display)
-        df = pd.DataFrame(display_orders).astype(str)
+        # Список навмисно короткий: назва, місто, поточний статус.
+        # Решта інформації — у формі редагування замовлення.
+        df = pd.DataFrame([
+            {
+                "Назва замовлення": str(row.get("Назва замовлення", "")),
+                "Місто / Ort": str(row.get("Місто / Ort", "")),
+                "Поточний статус": str(row.get("Поточний статус", "")),
+            }
+            for row in filtered_orders
+        ])
 
         st.caption(
-            "💡 **Порада:** Відмітьте галочкою будь-який рядок у таблиці нижче, щоб відкрити замовлення в режимі редагування."
+            "💡 Відмітьте галочкою рядок, щоб відкрити замовлення для редагування. "
+            f"Показано замовлень: {len(filtered_orders)}."
         )
 
         table_key = f"manager_orders_table_{st.session_state.orders_table_nonce}"
-
-        column_cfg = {}
-        if "Папка на Диску" in df.columns:
-            column_cfg["Папка на Диску"] = st.column_config.LinkColumn(
-                "Папка на Диску",
-                display_text="Відкрити папку",
-            )
 
         event = st.dataframe(
             df,
@@ -196,7 +184,11 @@ def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str, aut
             hide_index=True,
             on_select="rerun",
             selection_mode="single-row",
-            column_config=column_cfg,
+            column_config={
+                "Назва замовлення": st.column_config.TextColumn("Назва замовлення", width="large"),
+                "Місто / Ort": st.column_config.TextColumn("Місто", width="medium"),
+                "Поточний статус": st.column_config.TextColumn("Поточний статус", width="large"),
+            },
             key=table_key,
         )
 
