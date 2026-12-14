@@ -18,8 +18,13 @@ st.markdown(
     section[data-testid="stSidebar"] { background: #123B36; }
     section[data-testid="stSidebar"] * { color: #EAF3F0 !important; }
     section[data-testid="stSidebar"] .stSelectbox div[data-baseweb="select"] > div {
-        background: #1B4A43; border-color: #2E6B61;
+        background: #1B4A43 !important; border-color: #2E6B61;
     }
+    section[data-testid="stSidebar"] .stSelectbox div[data-baseweb="select"] div,
+    section[data-testid="stSidebar"] .stSelectbox input {
+        background: transparent !important; color: #EAF3F0 !important;
+    }
+    section[data-testid="stSidebar"] .stSelectbox svg { fill: #EAF3F0 !important; }
     section[data-testid="stSidebar"] code {
         background: #1B4A43 !important; color: #BFE3DA !important;
     }
