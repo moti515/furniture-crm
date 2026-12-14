@@ -210,3 +210,71 @@ def status_row_color(current_status: str) -> str:
         return STATUS_ROW_COLORS[text]
     stage, _ = _first_stage_part(text)
     return STATUS_ROW_COLORS.get(stage, "#FFFFFF")
+
+
+# --- Дати й дедлайни (Dates_Log) ---
+# Тип події обирається тільки в застосунку, у таблиці лише зберігається.
+EVENT_TYPE_OPTIONS = [
+    "Заміри", "Дизайн / погодження", "КП / специфікація", "Виробництво",
+    "Доставка", "Монтаж", "Оплата", "Зустріч / дзвінок", "Дедлайн", "Інше",
+]
+
+EVENT_TYPE_COLORS = {
+    "Заміри": "#E1EDF7", "Дизайн / погодження": "#F0E4F5",
+    "КП / специфікація": "#FBF3D5", "Виробництво": "#F9E1E8",
+    "Доставка": "#E2F0E4", "Монтаж": "#DFF2F4", "Оплата": "#FBEEDB",
+    "Зустріч / дзвінок": "#E8EAF6", "Дедлайн": "#F9DEDC", "Інше": "#ECECEC",
+}
+
+# Замовлення вважається завислим, якщо його не редагували стільки днів.
+STUCK_AFTER_DAYS = 14
+
+
+def parse_date_value(value):
+    """Дата з комірки таблиці -> datetime або None. Терпить кілька форматів."""
+    from datetime import datetime
+
+    text = str(value or "").strip()
+    if not text:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d",
+                "%d.%m.%Y %H:%M", "%d.%m.%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def is_done_value(value) -> bool:
+    return str(value or "").strip().lower() in ("так", "true", "1", "yes", "виконано")
+
+
+def date_bucket(value, done=False, today=None) -> str:
+    """overdue / today / next7 / later / done / unknown."""
+    from datetime import date, timedelta
+
+    if done:
+        return "done"
+    parsed = parse_date_value(value)
+    if parsed is None:
+        return "unknown"
+    day = parsed.date()
+    today = today or date.today()
+    if day < today:
+        return "overdue"
+    if day == today:
+        return "today"
+    if day <= today + timedelta(days=7):
+        return "next7"
+    return "later"
+
+
+def stuck_days(last_edited, today=None):
+    """Скільки днів замовлення без змін; None, якщо дату не розпізнати."""
+    from datetime import date
+
+    parsed = parse_date_value(last_edited)
+    if parsed is None:
+        return None
+    return ((today or date.today()) - parsed.date()).days

@@ -2,6 +2,8 @@ import streamlit as st
 from utils.auth_service import authenticate_user
 from views.admin_other import collect_other_orders, render_admin_other_view
 from views.contacts_manager import render_contacts_view
+from views.dates import render_dates_view, render_deadlines_view
+from utils.sheets_service import get_orders_data
 from views.manager_orders import render_manager_orders_view
 from views.new_order import render_new_order_view
 
@@ -127,7 +129,7 @@ else:
         st.session_state.edit_order_id = qp_order_id
         st.session_state.nav_menu = "📋 Актуальні замовлення"
 
-    menu_options = ["📋 Актуальні замовлення", "➕ Нове замовлення", "👥 Контакти"]
+    menu_options = ["📋 Актуальні замовлення", "➕ Нове замовлення", "📅 Календар дат", "⏰ Дедлайни", "👥 Контакти"]
     is_admin = profile.get("role") == "admin"
     if is_admin:
         menu_options.append("🗂 Адмін: «Інше»")
@@ -141,6 +143,18 @@ else:
                 f"🗂 Замовлень із локацією «Інше»: {other_count}. "
                 "Створіть відсутні папки на Drive."
             )
+    # Для всіх користувачів: нові замовлення поточної бази потребують опрацювання.
+    try:
+        new_count = sum(
+            1 for o in (get_orders_data(selected_sheet_id, "Orders") or [])
+            if str(o.get("Поточний статус", "")).strip() == "Нове замовлення"
+        )
+    except Exception:
+        new_count = 0
+    if new_count:
+        st.sidebar.info(
+            f"🆕 Нових замовлень, що потребують опрацювання: {new_count}."
+        )
     default_idx = 0
     if st.session_state.get("nav_menu") in menu_options:
         default_idx = menu_options.index(st.session_state["nav_menu"])
@@ -161,6 +175,12 @@ else:
 
     elif menu == "➕ Нове замовлення":
         render_new_order_view(selected_sheet_id, drive_folder_id, author=f"{user_name} <{google_email}>")
+
+    elif menu == "📅 Календар дат":
+        render_dates_view(selected_sheet_id, author=f"{user_name} <{google_email}>")
+
+    elif menu == "⏰ Дедлайни":
+        render_deadlines_view(selected_sheet_id, author=f"{user_name} <{google_email}>")
 
     elif menu == "👥 Контакти":
         render_contacts_view(selected_sheet_id)

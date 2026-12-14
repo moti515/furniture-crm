@@ -263,3 +263,77 @@ def save_new_contact(spreadsheet_id: str, contact_data: dict) -> bool:
     except Exception as e:
         st.error(f"Помилка збереження контакту: {e}")
         return False
+
+
+@st.cache_data(ttl=60)
+def get_dates_data(spreadsheet_id: str) -> list:
+    """Записи Dates_Log поточної бази."""
+    return get_orders_data(spreadsheet_id, "Dates_Log") or []
+
+
+def save_date_record(spreadsheet_id: str, record: dict, author: str = "") -> str:
+    """Створює або оновлює запис Dates_Log за ID Запису. Повертає ID або ''."""
+    client = get_gspread_client()
+    try:
+        sh = client.open_by_key(spreadsheet_id)
+        worksheet = sh.worksheet("Dates_Log")
+        headers = [str(h).strip() for h in worksheet.row_values(1)]
+        record_id = str(record.get("ID Запису", "")).strip()
+        col_vals = worksheet.col_values(1)
+        row_idx = None
+        if record_id:
+            for idx, val in enumerate(col_vals[1:], start=2):
+                if str(val).strip() == record_id:
+                    row_idx = idx
+                    break
+        payload = dict(record)
+        if not record_id:
+            numbers = []
+            for val in col_vals[1:]:
+                text = str(val).strip()
+                if text.startswith("DAT-"):
+                    try:
+                        numbers.append(int(text.rsplit("-", 1)[-1]))
+                    except ValueError:
+                        continue
+            record_id = f"DAT-{datetime.now().strftime('%Y')}-{max(numbers, default=0) + 1:03d}"
+            payload["ID Запису"] = record_id
+            payload.setdefault("Автор", author)
+            payload.setdefault("Виконано", "Ні")
+        current = worksheet.row_values(row_idx) if row_idx else None
+        final_row, dropped = build_row(headers, payload, current)
+        if dropped:
+            st.warning(
+                "⚠️ В аркуші Dates_Log немає колонок для полів: "
+                + ", ".join(dropped)
+                + " — потрібна синхронізація структури бази."
+            )
+            if "Виконано" in dropped and payload.get("Виконано") == "Так":
+                return ""
+        if row_idx:
+            cell_range = f"A{row_idx}:{gspread.utils.rowcol_to_a1(row_idx, len(headers))}"
+            worksheet.update(cell_range, [final_row])
+        else:
+            worksheet.append_row(final_row)
+        get_orders_data.clear()
+        return record_id
+    except Exception as e:
+        st.error(f"Помилка збереження дати: {e}")
+        return ""
+
+
+def delete_date_record(spreadsheet_id: str, record_id: str) -> bool:
+    client = get_gspread_client()
+    try:
+        sh = client.open_by_key(spreadsheet_id)
+        worksheet = sh.worksheet("Dates_Log")
+        for idx, val in enumerate(worksheet.col_values(1)[1:], start=2):
+            if str(val).strip() == str(record_id).strip():
+                worksheet.delete_rows(idx)
+                get_orders_data.clear()
+                return True
+        st.error(f"❌ Запис дати '{record_id}' не знайдено.")
+        return False
+    except Exception as e:
+        st.error(f"Помилка видалення дати: {e}")
+        return False

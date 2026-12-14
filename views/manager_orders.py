@@ -11,6 +11,7 @@ from utils.sheets_service import (
     get_all_contacts_records,
     get_orders_data,
 )
+from views.dates import render_quick_add_date
 from views.new_order import (
     render_order_form,
     sync_order_pickers_state,
@@ -252,3 +253,5 @@ def render_manager_orders_view(selected_sheet_id: str, drive_folder_id: str, aut
                 on_success=_on_edit_done,
                 author=author,
             )
+            st.markdown("---")
+            render_quick_add_date(selected_sheet_id, author, target_id)

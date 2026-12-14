@@ -8,9 +8,13 @@ from utils.order_logic import (
     history_entry,
     is_other_location,
     order_folder_name,
+    date_bucket,
+    is_done_value,
+    parse_date_value,
     parse_id_list,
     status_row_color,
     status_sort_key,
+    stuck_days,
     valid_folder_id,
 )
 
@@ -96,6 +100,21 @@ class TestOrderLogic(unittest.TestCase):
         self.assertEqual(status_row_color("щось невідоме"), "#FFFFFF")
         self.assertEqual(status_sort_key("Архів"), status_sort_key("Архівне замовлення"))
         self.assertNotEqual(status_row_color("Архів"), "#FFFFFF")
+
+
+    def test_dates_buckets(self):
+        from datetime import date
+        today = date(2026, 12, 14)
+        self.assertEqual(date_bucket("2026-12-13", today=today), "overdue")
+        self.assertEqual(date_bucket("2026-12-14 10:00", today=today), "today")
+        self.assertEqual(date_bucket("2026-12-20", today=today), "next7")
+        self.assertEqual(date_bucket("2027-01-20", today=today), "later")
+        self.assertEqual(date_bucket("2026-12-01", done=True, today=today), "done")
+        self.assertEqual(date_bucket("", today=today), "unknown")
+        self.assertTrue(is_done_value("Так"))
+        self.assertFalse(is_done_value("Ні"))
+        self.assertIsNotNone(parse_date_value("14.12.2026"))
+        self.assertEqual(stuck_days("2026-11-14 10:00:00", today=today), 30)
 
 
 if __name__ == "__main__":
