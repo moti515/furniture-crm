@@ -118,7 +118,9 @@ function syncStructureForSpreadsheet(spreadsheet) {
       }));
 
     sheet.clear();
-    sheet.clearDataValidations();
+    // Перевірки даних прибираємо з усього аркуша: метод є у Range, не у Sheet.
+    sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns())
+      .clearDataValidations();
     const maxCols = sheet.getMaxColumns();
     if (maxCols > headers.length) {
       sheet.deleteColumns(headers.length + 1, maxCols - headers.length);
