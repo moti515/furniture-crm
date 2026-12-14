@@ -103,7 +103,7 @@ def _date_form(sheet_id, author, orders, key_prefix, fixed_order_id="",
             )
             order_id = ids[labels.index(chosen)]
         title = st.text_input(
-            "Назва / опис", value=str(existing.get("Назва/Опис дати", "")),
+            "Назва / опис", value=str(existing.get("Назва / Опис дати", "")),
             key=f"{key_prefix}_title",
         )
         comment = st.text_input(
@@ -126,7 +126,7 @@ def _date_form(sheet_id, author, orders, key_prefix, fixed_order_id="",
             "ID Замовлення": order_id,
             "Дата та час": stamp,
             "Тип події": event_type,
-            "Назва/Опис дати": title.strip(),
+            "Назва / Опис дати": title.strip(),
             "Коментар": comment.strip(),
             "Виконано": "Так" if done else "Ні",
         }
@@ -148,7 +148,7 @@ def render_quick_add_date(sheet_id, author, order_id):
             bucket = date_bucket(r.get("Дата та час", ""), is_done_value(r.get("Виконано", "")))
             st.write(
                 f"{BUCKET_LABELS[bucket]} · **{r.get('Дата та час', '')}** · "
-                f"{r.get('Тип події', '')} · {r.get('Назва/Опис дати', '')}"
+                f"{r.get('Тип події', '')} · {r.get('Назва / Опис дати', '')}"
                 + (f" · {r.get('Коментар', '')}" if r.get("Коментар") else "")
             )
     else:
@@ -186,7 +186,7 @@ def _month_grid(records, year, month):
                 color = EVENT_TYPE_COLORS.get(str(r.get("Тип події", "")).strip(), "#ECECEC")
                 done = is_done_value(r.get("Виконано", ""))
                 style = "text-decoration:line-through;opacity:.55" if done else ""
-                label = str(r.get("Назва/Опис дати", "") or r.get("Тип події", "")).strip()
+                label = str(r.get("Назва / Опис дати", "") or r.get("Тип події", "")).strip()
                 items += (
                     f'<div style="background:{color};border-radius:4px;padding:1px 4px;'
                     f'margin-top:2px;font-size:11px;white-space:nowrap;overflow:hidden;'
@@ -246,7 +246,7 @@ def render_dates_view(sheet_id, author=""):
         if query.strip():
             haystack = " ".join(
                 str(r.get(f, "")) for f in
-                ("ID Запису", "ID Замовлення", "Тип події", "Назва/Опис дати", "Коментар")
+                ("ID Запису", "ID Замовлення", "Тип події", "Назва / Опис дати", "Коментар")
             ) + " " + order_name.get(str(r.get("ID Замовлення", "")).strip(), "")
             if query.strip().lower() not in haystack.lower():
                 return False
@@ -305,7 +305,7 @@ def render_dates_view(sheet_id, author=""):
             "Дата та час": str(r.get("Дата та час", "")),
             "Стан": BUCKET_LABELS[date_bucket(r.get("Дата та час", ""), is_done_value(r.get("Виконано", "")))],
             "Тип події": str(r.get("Тип події", "")),
-            "Назва / опис": str(r.get("Назва/Опис дати", "")),
+            "Назва / опис": str(r.get("Назва / Опис дати", "")),
             "Замовлення": (
                 f"{r.get('ID Замовлення', '')} — "
                 f"{order_name.get(str(r.get('ID Замовлення', '')).strip(), '')}"
@@ -372,7 +372,7 @@ def render_deadlines_view(sheet_id, author=""):
             with cols[0]:
                 st.write(
                     f"**{r.get('Дата та час', '')}** · {r.get('Тип події', '')} · "
-                    f"{r.get('Назва/Опис дати', '')}"
+                    f"{r.get('Назва / Опис дати', '')}"
                     + (f" · {oid} — {order_name.get(oid, '')}" if oid else "")
                     + (f" · {r.get('Коментар', '')}" if r.get("Коментар") else "")
                 )

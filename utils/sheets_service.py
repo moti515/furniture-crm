@@ -316,6 +316,7 @@ def save_date_record(spreadsheet_id: str, record: dict, author: str = "") -> str
         else:
             worksheet.append_row(final_row)
         get_orders_data.clear()
+        get_dates_data.clear()
         return record_id
     except Exception as e:
         st.error(f"Помилка збереження дати: {e}")
@@ -331,6 +332,7 @@ def delete_date_record(spreadsheet_id: str, record_id: str) -> bool:
             if str(val).strip() == str(record_id).strip():
                 worksheet.delete_rows(idx)
                 get_orders_data.clear()
+                get_dates_data.clear()
                 return True
         st.error(f"❌ Запис дати '{record_id}' не знайдено.")
         return False
