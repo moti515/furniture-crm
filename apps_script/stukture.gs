@@ -156,14 +156,14 @@ function syncStructureForSpreadsheet(spreadsheet) {
       sheet.getRange('M2').setFormula(currentStatusFormula());
       // Історія змін і всі колонки коментарів не розтягують рядки вниз:
       // текст обрізається на межі комірки, повний запис видно у формі застосунку.
+      // Жодна колонка Orders не розтягує рядки: текст обрізається на межі
+      // комірки, повний запис видно у формі застосунку.
+      sheet.getRange(1, 1, sheet.getMaxRows(), headers.length)
+        .setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP)
+        .setVerticalAlignment('top');
       headers.forEach((header, idx) => {
-        if (header === 'Історія змін замовлення' || /комент/i.test(header)) {
-          sheet.getRange(1, idx + 1, sheet.getMaxRows(), 1)
-            .setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP)
-            .setVerticalAlignment('top');
-          if (header === 'Історія змін замовлення') {
-            sheet.setColumnWidth(idx + 1, 320);
-          }
+        if (header === 'Історія змін замовлення') {
+          sheet.setColumnWidth(idx + 1, 320);
         }
       });
       sheet.setRowHeights(2, sheet.getMaxRows() - 1, 21);
